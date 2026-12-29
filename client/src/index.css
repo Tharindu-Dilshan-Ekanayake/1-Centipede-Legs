@@ -27,8 +27,17 @@
   top: calc(var(--px) * 66);
 }
 .hud-offers {
+  --offers-top: calc(var(--px) * 296);
+  /* The jump button and the space round it (.touch-jump). */
+  --offers-foot: 92px;
   right: calc(var(--px) * 40);
-  top: calc(var(--px) * 296);
+  top: var(--offers-top);
+}
+/* Down to the jump button and no further: what doesn't fit goes to the left of the rest. */
+.hud-offers-touch {
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  max-height: calc(100% - var(--offers-top) - var(--offers-foot));
 }
 .hud-top {
   top: calc(var(--px) * 8);
@@ -42,7 +51,7 @@
   left: 0;
   right: 0;
   justify-content: center;
-  bottom: calc(var(--px) * 268);
+  bottom: calc(var(--px) * 294);
 }
 .daily-grid {
   grid-template-columns: repeat(7, 1fr);
@@ -58,7 +67,9 @@
 }
 /* The stick's resting spot and the jump button (TouchControls.jsx). */
 .touch-joy-rest {
+  left: 56px;
   top: calc(100% - 129px);
+  transform-origin: 50% 100%;
 }
 .touch-jump {
   right: 14px;
@@ -92,8 +103,9 @@
     top: calc(var(--px) * 200);
   }
   .hud-offers {
+    --offers-top: calc(var(--px) * 330);
+    --offers-foot: calc(92px + var(--px) * 340);
     right: calc(var(--px) * 24);
-    top: calc(var(--px) * 330);
   }
   .hud-offers-card {
     visibility: hidden;
@@ -136,8 +148,31 @@
   .hud-left {
     top: calc(var(--px) * 70);
   }
+  /* Under the cog, whatever hangs on the first offer's corner included. */
   .hud-offers {
-    top: calc(var(--px) * 110);
+    --offers-top: calc(38px + var(--px) * 20);
+    top: var(--offers-top);
+  }
+  /* Midway between the menu and the level bar, and smaller until a finger is on it. */
+  .touch-joy-rest {
+    left: calc(25vw - var(--px) * 100 - 56px);
+    transform: scale(0.68);
+  }
+}
+/* A phone's browser bars leave this little: the Starter Pack is in the shop as well. */
+@media (max-height: 270px) {
+  .touch-joy-rest {
+    transform: scale(0.5);
+  }
+}
+@media (orientation: portrait) and (max-height: 560px) {
+  .touch-joy-rest {
+    transform: scale(0.68);
+  }
+}
+@media (orientation: landscape) and (max-height: 270px) {
+  .hud-offers-touch .hud-starter {
+    display: none;
   }
 }
 

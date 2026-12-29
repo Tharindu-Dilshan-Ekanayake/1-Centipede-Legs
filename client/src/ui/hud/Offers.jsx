@@ -3,6 +3,7 @@ import { PRODUCTS } from '@shared/balance'
 import { useGame } from '../../store/game'
 import Icon from '../Icon'
 import StrokeText from '../StrokeText'
+import { useTouch } from '../useTouch'
 import { BuyButton, Price } from './parts'
 import { COLORS, GRADIENTS, u } from './style'
 
@@ -36,7 +37,7 @@ function RainbowOffer({ sku, tag }) {
 
 function StarterPack() {
   return (
-    <div className="flex flex-col items-center">
+    <div className="hud-starter flex flex-col items-center">
       <BuyButton sku="starter_pack" title="Starter Pack" face={COLORS.green} radius={70} border={7} style={{ width: u(138), height: u(138) }}>
         <Icon name="gift" size={u(96)} />
       </BuyButton>
@@ -80,9 +81,11 @@ export function Offers() {
   const passes = useGame((s) => s.profile.passes)
   // Held upright there's no room for these beside the card of a body or a locked treadmill.
   const card = useGame((s) => s.zone.stand >= 0 || (s.zone.padNear >= 0 && !s.openPads[s.zone.padNear]))
+  // The jump button is under them then.
+  const touch = useTouch()
   if (!lobby) return null
   return (
-    <div className={`hud-offers ${card ? 'hud-offers-card' : ''} pointer-events-none absolute flex flex-col items-end`} style={{ gap: u(26) }}>
+    <div className={`hud-offers ${card ? 'hud-offers-card' : ''} ${touch ? 'hud-offers-touch' : ''} pointer-events-none absolute flex flex-col items-end`} style={{ gap: u(26) }}>
       {running && !passes.autoBubbles && <AutoBubbles />}
       {!passes.trainX2 && <RainbowOffer sku="train_x2" tag={running ? 'OP!' : null} />}
       {!running && !passes.winsX2 && <RainbowOffer sku="wins_x2" />}

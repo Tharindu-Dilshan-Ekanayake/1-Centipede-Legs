@@ -16,13 +16,17 @@ const roundButton = (size, background) => ({
   border: '4px solid #111',
 })
 
-/** Lets go of the stick: standing still, and faint in its corner. */
+/** Lets go of the stick: standing still, and faint in its corner again (.touch-joy-rest). */
 function release(stick, base, knob) {
   stick.id = null
   runtime.input.joyX = 0
   runtime.input.joyY = 0
   if (knob) knob.style.transform = 'translate(0px, 0px)'
-  if (base) base.style.opacity = '0.35'
+  if (!base) return
+  base.style.opacity = '0.35'
+  base.style.transform = ''
+  base.style.left = ''
+  base.style.top = ''
 }
 
 /**
@@ -61,6 +65,7 @@ export function TouchControls() {
       s.x = e.clientX
       s.y = e.clientY
       base.style.opacity = '1'
+      base.style.transform = 'none'
       base.style.left = `${e.clientX - rect.left - RADIUS}px`
       base.style.top = `${e.clientY - rect.top - RADIUS}px`
     }
@@ -117,7 +122,6 @@ export function TouchControls() {
             width: RADIUS * 2,
             height: RADIUS * 2,
             opacity: 0.35,
-            left: RADIUS,
           }}
         >
           <div

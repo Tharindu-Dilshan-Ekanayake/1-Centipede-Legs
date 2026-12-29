@@ -208,11 +208,11 @@ const PLANS = [
     sign: 'ICE AND LASERS, THEN UPSIDE DOWN!',
   },
   {
-    level: 114, wins: 260000, d: 38, cost: 13, floor: 'blossom', wall: 'candy', side: 'sunny',
+    level: 114, wins: 260000, d: 38, cost: 15, floor: 'blossom', wall: 'candy', side: 'sunny',
     bands: [
       { h: 21.4, look: 'candy', blink: 7.2, stay: 0.78, rows: [[2, 2], [2, 3], [2, 3], [2, 3], [2, 2]] },
       { h: 25.4, look: 'grape', blink: 7.2, stay: 0.78, rows: [[2, 2], [1, 2], [1, 2], [1, 2], [2, 3], [3, 3]] },
-      { h: 25.4, look: 'candy', blink: 7.2, stay: 0.78, rows: [[2, 2], [2, 3], [3, 4], [3, 4], [2, 3], [2, 2]] },
+      { h: 25.4, look: 'candy', blink: 7.2, stay: 0.78, rows: [[2, 2], [2, 3], [3, 4], [3, 4], [2, 3], [2, 3]] },
     ],
     sign: 'BLOCKS VANISH! MOVE WHEN ONE SHAKES!',
   },

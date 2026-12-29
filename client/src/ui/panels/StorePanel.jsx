@@ -114,7 +114,8 @@ export function StorePanel() {
   const owned = ({ pass, body }) => Boolean((pass && passes[pass]) || (body && bodies.includes(body)))
   return (
     <Panel title="Shop" icon="shop" width={1320} tint="46 40 92">
-      <div className="flex justify-end" style={{ marginTop: u(-20) }}>
+      {/* Clear of the cross in the corner, which is 38 px or more on a phone. */}
+      <div className="flex justify-end" style={{ marginTop: u(-20), paddingRight: `max(${u(50)}, 30px)` }}>
         <Wins amount={wins} size={40} />
       </div>
       {isRewardedAvailable() && (
