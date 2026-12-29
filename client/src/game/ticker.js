@@ -4,6 +4,7 @@ import { inLobby, sectionAt, standAt, TREADMILL_COUNT, treadmillAt } from '@shar
 
 import { remotePlayers } from '../net/remotePlayers'
 import { getGame, useGame } from '../store/game'
+import { hearWind } from './footsteps'
 import { runtime } from './runtime'
 
 const TICK_MS = 100
@@ -64,6 +65,8 @@ export function startGameTicker() {
       const place = placeIn(game.race)
       if (place !== game.racePlace) game.setRacePlace(place)
     }
+
+    hearWind()
 
     // The Grip bar: while you climb, and until it's full again.
     const { mover, can } = player

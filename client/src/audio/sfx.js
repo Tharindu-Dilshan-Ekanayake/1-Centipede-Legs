@@ -1,4 +1,5 @@
 import { createMusic } from './music'
+import { createSteps } from './steps'
 
 /**
  * Sound effects and the background music, synthesised with WebAudio: no audio files to
@@ -12,8 +13,11 @@ import { createMusic } from './music'
  */
 
 const MUTE_KEY = 'pp.muted'
-/** Master gain at full volume; everything is mixed to sit under this. */
-const BASE_GAIN = 0.5
+/**
+ * Master gain at full volume. The sounds themselves are mixed low; this brings them up to
+ * what a phone's little speaker needs, and the limiter behind it catches big moments.
+ */
+const BASE_GAIN = 2
 
 let ctx = null
 let master = null
@@ -21,6 +25,8 @@ let master = null
 let echo = null
 let noiseBuffer = null
 let music = null
+/** Plays one footstep (steps.js). */
+let foot = null
 /** The player's own mute button (persisted). */
 let muted = readMuted()
 /**
@@ -62,12 +68,19 @@ export function prepareAudio() {
   if (ctx.state === 'running') ctx.suspend()
   master = ctx.createGain()
   applyMaster()
-  master.connect(ctx.destination)
+  const limiter = ctx.createDynamicsCompressor()
+  limiter.threshold.value = -12
+  limiter.knee.value = 6
+  limiter.ratio.value = 12
+  limiter.attack.value = 0.003
+  limiter.release.value = 0.15
+  master.connect(limiter).connect(ctx.destination)
   echo = createEcho()
   // One second of white noise, reused by every whoosh and crack.
   noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const data = noiseBuffer.getChannelData(0)
   for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1
+  foot = createSteps(ctx, master)
   music = createMusic(ctx, master, noiseBuffer)
   music.setVolume(musicVolume)
 }
@@ -170,7 +183,7 @@ export function onMutedChange(listener) {
 // --- Running on a treadmill: a hundred little feet ------------------------------------
 
 /** Seconds between patters. */
-const PATTER = 0.115
+const PATTER = 0.26
 let feet = null
 
 /** Starts the patter of your feet under you, scheduled a little ahead on the audio clock. */
@@ -181,7 +194,7 @@ function treadmillStart() {
   const schedule = () => {
     next = Math.max(next, ctx.currentTime + 0.02)
     while (next < ctx.currentTime + 0.35) {
-      toneAt(n % 2 ? 190 : 230, next, { type: 'triangle', duration: 0.05, volume: 0.035, slideTo: 110 })
+      foot(next, n % 2 ? 0.4 : 0.6)
       next += PATTER
       n += 1
     }
@@ -314,7 +327,7 @@ export const sfx = {
   },
   /** XP from a step: a bright tick, softer for the ones that trickle in while you train. */
   gain(soft = false) {
-    if (ready('gain', 110)) tone(880 + Math.random() * 120, { type: 'triangle', duration: 0.07, volume: soft ? 0.05 : 0.07, slideTo: 1400 })
+    if (ready('gain', 110)) tone(880 + Math.random() * 120, { type: 'triangle', duration: 0.07, volume: soft ? 0.018 : 0.05, slideTo: 1400 })
   },
   levelUp() {
     if (!ready('levelUp')) return
@@ -401,10 +414,35 @@ export const sfx = {
   emote(id, far = false) {
     if (EMOTE_SOUNDS[id] && ready(far ? 'emoteFar' : 'emote', far ? 500 : 150)) EMOTE_SOUNDS[id](far ? 0.4 : 1)
   },
+  /** One of your own feet (steps.js). */
+  step(loud) {
+    if (ready('step', 60)) foot(ctx.currentTime, loud)
+  },
+  /** Onto a wall: the same, a little firmer. */
+  grab() {
+    if (ready('grab', 250)) foot(ctx.currentTime, 1.6)
+  },
+  /** Over the top of a wall: made it! */
+  top() {
+    if (!ready('top', 700)) return
+    ;[784, 1047, 1319].forEach((f, i) => bell(f, { at: i * 0.075, volume: 0.06, decay: i === 2 ? 0.5 : 0.22 }))
+  },
+  /** Grip nearly gone: a worried little tick-tick, quicker the less is `left` (1 to 0). */
+  weak(left) {
+    if (!ready('weak', 260 + 260 * left)) return
+    tone(1175, { type: 'triangle', duration: 0.06, volume: 0.07, slideTo: 1050 })
+    tone(988, { type: 'triangle', at: 0.09, duration: 0.06, volume: 0.06, slideTo: 880 })
+  },
+  /** A gust of wind along the wall, `seconds` long. */
+  gust(seconds) {
+    if (seconds < 0.4 || !ready('gust', 300)) return
+    noise({ duration: seconds, volume: 0.1, from: 320, to: 760, q: 1.6 })
+    noise({ duration: seconds * 0.8, volume: 0.03, from: 900, to: 1500, q: 7 })
+  },
   /** Landing from a jump: a soft thump. */
   jumpLand() {
     if (!ready('jumpLand', 150)) return
-    tone(140, { type: 'sine', duration: 0.12, volume: 0.12, slideTo: 70 })
-    noise({ duration: 0.08, volume: 0.06, from: 900, to: 300, q: 0.7 })
+    tone(180, { type: 'sine', duration: 0.1, volume: 0.05, slideTo: 90 })
+    noise({ duration: 0.1, volume: 0.035, from: 1200, to: 500, q: 0.7 })
   },
 }

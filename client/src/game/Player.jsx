@@ -15,6 +15,7 @@ import { creatures, setBody, squash } from './critter/creatures'
 import { useHat } from './critter/useHat'
 import { useHead } from './critter/useHead'
 import { keepEmote, playEmote } from './emotes'
+import { footsteps } from './footsteps'
 import { burned, dropped, landed, slipped, zapped } from './moments'
 import { TREADMILL_LAY, placePlayer, runtime } from './runtime'
 import useKeyboard from './useKeyboard'
@@ -176,6 +177,7 @@ export function Player({ onAvatarReady }) {
     const air = m.mode === 'air' ? 1 : 0
     const reach = m.mode === 'climb' ? player.can.climb : Math.max(player.can.walk, Math.abs(m.vy))
     const moved = creature.chain.advance(m.x, m.y, m.z, m.n, m.hx, m.hy, m.hz, air, dt, reach)
+    footsteps(m, moved, dt, player.can.grip)
     const falling = air && m.slipped
     creature.phase += moved * STRIDE + air * (falling ? FLAIL : PADDLE) * dt
     if (air) player.top = Math.max(player.top, m.y)

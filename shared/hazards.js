@@ -41,3 +41,5 @@ export function gustAt(wind, t) {
   if (r >= GUST) return 0
   return Math.min(1, r / GUST_RISE, (GUST - r) / GUST_RISE)
 }
+/** How much longer a gust goes on (s); 0 or less while it's still. */
+export const gustLeft = (wind, t) => (GUST - round(t, wind)) * wind.period
