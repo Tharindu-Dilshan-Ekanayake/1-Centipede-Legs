@@ -181,11 +181,11 @@ test('a sliding wall carries you, a blinking one lets you down', () => {
   }
   assert.ok(far > 4, `carried ${far}`)
   const b = hold(16, 0, 1, can, 0)
-  const { blink } = STAGES[16].bands[0]
+  const { blink, stay } = STAGES[16].bands[0]
   let t = 0
   while (t < blink && b.event !== 'fade') stepMover(b, 0, 0, false, DT, can, (t += DT))
   assert.equal(b.event, 'fade')
-  assert.ok(Math.abs(t - blink * 0.64) < 0.05)
+  assert.ok(Math.abs(t - blink * stay) < 0.05)
 })
 
 test('a floating platform takes you along', () => {

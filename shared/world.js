@@ -133,7 +133,7 @@ const SIDE_RISE = 9
  * a stage, its first wall the gentlest: ice, wind, beams, sliding panels, jumps, blocks that go;
  * from Stage 16 on they're mixed. It gets harder step by step: `node scripts/difficulty-sim.mjs`
  * counts how often someone ordinary falls on the way up, from none on Stages 1-6 to about one
- * on Stage 13, three on Stage 18 and four on Stage 20. Run it after changing anything here.
+ * on Stage 13, three on Stage 18 and five on Stage 20. Run it after changing anything here.
  */
 const PLANS = [
   { level: 1, wins: 1, h: 11.4, d: 12, cost: 1.9, floor: 'lawn', wall: 'red', side: 'orange', sign: 'WALK INTO A WALL TO CLIMB IT!' },
@@ -208,11 +208,11 @@ const PLANS = [
     sign: 'ICE AND LASERS, THEN UPSIDE DOWN!',
   },
   {
-    level: 114, wins: 260000, d: 38, cost: 11, floor: 'blossom', wall: 'candy', side: 'sunny',
+    level: 114, wins: 260000, d: 38, cost: 13, floor: 'blossom', wall: 'candy', side: 'sunny',
     bands: [
-      { h: 21.4, look: 'candy', blink: 8, rows: [[2, 2], [2, 3], [2, 3], [2, 3], [2, 2]] },
-      { h: 25.4, look: 'grape', blink: 8, rows: [[2, 2], [1, 2], [1, 2], [1, 2], [2, 3], [3, 3]] },
-      { h: 25.4, look: 'candy', blink: 6.25, rows: [[2, 2], [2, 3], [3, 4], [3, 4], [2, 3], [2, 2]] },
+      { h: 21.4, look: 'candy', blink: 7.2, stay: 0.78, rows: [[2, 2], [2, 3], [2, 3], [2, 3], [2, 2]] },
+      { h: 25.4, look: 'grape', blink: 7.2, stay: 0.78, rows: [[2, 2], [1, 2], [1, 2], [1, 2], [2, 3], [3, 3]] },
+      { h: 25.4, look: 'candy', blink: 7.2, stay: 0.78, rows: [[2, 2], [2, 3], [3, 4], [3, 4], [2, 3], [2, 2]] },
     ],
     sign: 'BLOCKS VANISH! MOVE WHEN ONE SHAKES!',
   },

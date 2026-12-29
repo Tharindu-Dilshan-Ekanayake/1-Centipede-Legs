@@ -183,9 +183,10 @@ look finished, not like something is missing. Use the cheap techniques already h
 - **It gets harder step by step.** After changing a stage's walls or `cost` (or `mover.js`), run
   `node scripts/difficulty-sim.mjs`, and again with `1 20 24 1 keys`: someone ordinary plays every stage
   at its recommended level, and it counts their falls per climb. Keep it rising: 0 on Stages 1-6, under
-  1 up to Stage 12, about 1 on 13-14, 2 on 15-16, 2.7 on 17-18, 4 on 19-20, and nobody stuck. (Under 24 tries
+  1 up to Stage 12, about 1 on 13-14, 2 on 15, 1.5 on 16-17, 2.7 on 18, 3-5 on 19-20, and nobody stuck. (Under 24 tries
   the numbers jump about; use 40 to compare two stages.) It is
-  a model of a player, not real ones: change `PERSON` in `server/test/climber.js` once real numbers exist.
+  a model of a player, not real ones. (Stage 17's `blink` periods are touchy: 6.25, 7.5 and 8 make it much harder than 7.2.)
+  Also: change `PERSON` in `server/test/climber.js` once real numbers exist.
 - **How a stage gets harder:** one new thing at a time, gentle on the first wall and harder on the next,
   then mixed with older ones (from Stage 16 on). More to watch out for, not less Grip: a straight climb
   of stages 2-10 at their recommended level should leave 20-30% of it.

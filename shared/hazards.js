@@ -16,12 +16,12 @@ const round = (t, { period, phase = 0 }) => {
 /** How far a sliding panel is from the middle of its way. */
 export const slideAt = (move, t) => Math.sin(round(t, move) * Math.PI * 2) * move.reach
 
-/** A blinking block is there for BLINK_ON of each round, and shakes for the last BLINK_WARN. */
+/** A blinking block is there for BLINK_ON of each round (or its own `stay`), and shakes for the last BLINK_WARN. */
 export const BLINK_ON = 0.64
 const BLINK_WARN = 0.16
-export const isThere = (blink, t) => round(t, blink) < BLINK_ON
+export const isThere = (blink, t) => round(t, blink) < (blink.stay ?? BLINK_ON)
 /** 0 while it's sure to stay, up to 1 as it goes. */
-export const blinkWarning = (blink, t) => Math.max(0, (round(t, blink) - BLINK_ON + BLINK_WARN) / BLINK_WARN)
+export const blinkWarning = (blink, t) => Math.max(0, (round(t, blink) - (blink.stay ?? BLINK_ON) + BLINK_WARN) / BLINK_WARN)
 
 /** A beam burns for BEAM_ON of each round, and shows a thin line for BEAM_WARN before it. */
 const BEAM_ON = 0.42

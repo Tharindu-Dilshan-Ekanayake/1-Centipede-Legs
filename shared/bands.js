@@ -9,6 +9,7 @@
  * @property {number[][]} [rows] white frames, as in Stage 8: which of the five columns,
  *   from and to, row by row; the rest is red glass
  * @property {number} [blink] seconds a round: the frames come and go, with nothing beside them
+ * @property {number} [stay] how much of each round they're there (0-1), if not BLINK_ON (hazards.js)
  * @property {number[]} [wind] a gust for every part of its height: which way, and how hard (m/s)
  * @property {number} [gusts] seconds a round of those
  * @property {number[]} [beams] how far up beams burn (0-1), and `pulse`, seconds a round
@@ -78,7 +79,7 @@ export function buildBands(plan, { y0, z1, W, cols, solid, to }) {
       band.rows.forEach(([a, b], r) => {
         const low = y + r * rowH
         const mid = low + rowH / 2
-        const come = band.blink ? { noMount: true, blink: { period: band.blink, phase: (r % 2) / 2 } } : band.ice ? { ice: true } : undefined
+        const come = band.blink ? { noMount: true, blink: { period: band.blink, phase: (r % 2) / 2, stay: band.stay } } : band.ice ? { ice: true } : undefined
         to.solids.push(solid('climb', band.blink ? 'blink' : band.ice ? 'iceFrame' : 'frame', -W + a * colW, -W + (b + 1) * colW, low, low + rowH, wall, front, come))
         if (!band.blink) {
           if (a > 0) to.solids.push(solid('glass', 'glass', -W, -W + a * colW, low, low + rowH, wall, front))
