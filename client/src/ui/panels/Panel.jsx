@@ -26,13 +26,13 @@ export function Panel({ title, icon, width = 950, tint = '34 52 96', children })
 
   return (
     <div
-      className="pp-font pointer-events-auto absolute inset-0 z-40 flex items-center justify-center"
+      className="pp-font pp-panel-room pointer-events-auto absolute inset-0 z-40 flex items-center justify-center"
       style={{ background: 'rgba(10, 12, 22, 0.35)' }}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) close()
       }}
     >
-      <div className="pp-panel-in relative" style={{ width: `min(${u(width)}, calc(100vw - ${u(60)} - 16px))` }}>
+      <div className="pp-panel-in pp-panel-fit relative" style={{ '--fit': width + 110, width: u(width) }}>
         <div
           className="pp-studs"
           style={{
@@ -47,7 +47,7 @@ export function Panel({ title, icon, width = 950, tint = '34 52 96', children })
         >
           {/* The list is a layer of its own: buttons cut off at the edge are then cut by the
               compositor, not by a shader the game has to wait for (see index.css). */}
-          <div style={{ maxHeight: `calc(100dvh - ${u(112)} - 20px)`, overflowY: 'auto' }}>
+          <div style={{ maxHeight: `calc(100dvh - var(--ad-bottom) - ${u(150)} - 12px)`, overflowY: 'auto' }}>
             <div style={{ padding: u(24), willChange: 'transform' }}>{children}</div>
           </div>
         </div>

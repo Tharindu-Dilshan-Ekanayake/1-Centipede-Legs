@@ -113,7 +113,7 @@ export function StorePanel() {
   const wins = useGame((s) => s.profile.wins)
   const owned = ({ pass, body }) => Boolean((pass && passes[pass]) || (body && bodies.includes(body)))
   return (
-    <Panel title="Shop" icon="shop" width={1320} tint="46 40 92">
+    <Panel title="Shop" icon="shop" width={1100} tint="46 40 92">
       {/* Clear of the cross in the corner, which is 38 px or more on a phone. */}
       <div className="flex justify-end" style={{ marginTop: u(-20), paddingRight: `max(${u(50)}, 30px)` }}>
         <Wins amount={wins} size={40} />
