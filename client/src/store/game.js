@@ -22,8 +22,10 @@ export const useGame = create((set) => ({
   session: createSession(Date.now()),
   /** True once the first real profile has arrived. */
   profileLoaded: false,
-  /** True once the game is on screen; non-essential start-up work waits for it. */
+  /** True once the 3D scene is up; non-essential start-up work waits for it. */
   playable: false,
+  /** True once you stand in a room (or play offline): the loading screen stays until then. */
+  arrived: false,
 
   net: {
     /** 'connecting' | 'online' | 'offline' | 'replaced' */
@@ -89,6 +91,7 @@ export const useGame = create((set) => ({
   setOpenPads: (openPads) => set({ openPads }),
   setGrip: (grip) => set({ grip }),
   setPlayable: () => set({ playable: true }),
+  setArrived: (arrived) => set({ arrived }),
   setLeaderboards: (leaderboards) => set({ leaderboards }),
 
   openPanel: (panel) => set({ panel }),

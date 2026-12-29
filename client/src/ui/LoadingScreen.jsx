@@ -1,6 +1,7 @@
 import { useProgress } from '@react-three/drei'
 import { useEffect, useState } from 'react'
 
+import { useGame } from '../store/game'
 import LoadingCentipede from './LoadingCentipede'
 import StrokeText from './StrokeText'
 
@@ -36,24 +37,35 @@ const YARD_BACKDROP = [
   'linear-gradient(180deg, #19b9f2 0%, #b8f4f4 70%)',
 ].join(', ')
 
+/** Waiting for a room longer than this (ms), the tip makes way for why. */
+const LONG_WAIT_MS = 6000
+
 /**
  * Full-screen loading overlay. Progress is drei's asset loader progress, blended with a
  * time-based creep so a single large download never looks frozen, and it only reaches
- * 100% when the game reports ready (avatar in place, first frame drawn).
+ * 100% when you're in: the scene drawn, a room joined and your save there.
  *
- * @param {{ done: boolean }} props
+ * @param {{ built: boolean, done: boolean }} props `built` once the scene is up
  */
-export function LoadingScreen({ done }) {
+export function LoadingScreen({ built, done }) {
   const { progress } = useProgress()
   const [creep, setCreep] = useState(0)
   const [hidden, setHidden] = useState(false)
+  const [long, setLong] = useState(false)
+  const wait = useGame((s) => s.net.message)
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)])
 
   useEffect(() => {
     if (done) return undefined
-    const id = setInterval(() => setCreep((c) => Math.min(90, c + (90 - c) * 0.06)), 120)
+    const id = setInterval(() => setCreep((c) => c + ((built ? 99 : 90) - c) * 0.06), 120)
     return () => clearInterval(id)
-  }, [done])
+  }, [built, done])
+
+  useEffect(() => {
+    if (!built || done) return undefined
+    const id = setTimeout(() => setLong(true), LONG_WAIT_MS)
+    return () => clearTimeout(id)
+  }, [built, done])
 
   useEffect(() => {
     if (!done) return undefined
@@ -112,7 +124,7 @@ export function LoadingScreen({ done }) {
         </div>
         {/* One line, however long: a little wider than the bar on a phone held upright. */}
         <p className="mt-2 text-center" style={{ margin: '8px -8vw 0', fontSize: 'min(18px, 3.5vw)' }}>
-          <StrokeText stroke={4}>{tip}</StrokeText>
+          <StrokeText stroke={4}>{long && !done ? (wait ?? 'Finding you a room…') : tip}</StrokeText>
         </p>
       </div>
     </div>

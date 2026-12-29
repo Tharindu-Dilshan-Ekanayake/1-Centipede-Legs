@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { useBloxity } from './bloxity/BloxityContext'
 import GameController from './GameController'
-import { useGame } from './store/game'
 import GameScene from './game/GameScene'
+import { runtime } from './game/runtime'
+import { useGame } from './store/game'
 import HUD from './ui/hud/HUD'
 import LoadingScreen from './ui/LoadingScreen'
 import NameplateLayer from './ui/NameplateLayer'
@@ -14,7 +16,12 @@ import ScreenFade from './ui/ScreenFade'
 import TouchControls from './ui/TouchControls'
 
 function App() {
+  const { game } = useBloxity()
   const [ready, setReady] = useState(false)
+  /** In the lobby, for good: the scene is up and you're in a room. Losing it later doesn't bring the loading screen back. */
+  const [entered, setEntered] = useState(false)
+  const arrived = useGame((s) => s.arrived)
+  if (ready && arrived && !entered) setEntered(true)
   const handleReady = useCallback(() => {
     setReady(true)
     useGame.getState().setPlayable()
@@ -28,6 +35,13 @@ function App() {
     requestAnimationFrame(() => performance.mark('pp:hud-shown'))
     prefetchPanels()
   }, [ready])
+
+  useEffect(() => {
+    if (!entered) return
+    performance.mark('pp:entered')
+    runtime.player.frozen = false
+    game.loadingEnd()
+  }, [entered, game])
 
   return (
     <div className="relative h-full w-full select-none overflow-hidden">
@@ -44,7 +58,7 @@ function App() {
       )}
       <ScreenFade />
       <ReplacedOverlay />
-      <LoadingScreen done={ready} />
+      <LoadingScreen built={ready} done={entered} />
     </div>
   )
 }

@@ -123,14 +123,14 @@ export function GameScene({ onReady }) {
     game.loadingStep('Preparing scene…')
   }, [game])
 
-  // Playable once every shader is compiled and the first real frame is drawn. The
+  // Ready once every shader is compiled and the first real frame is drawn. The
   // player's own avatar streams in afterwards (a blocky stand-in shows meanwhile), so a
   // slow avatar CDN never holds the game up.
   useEffect(() => {
     if (!warmedUp || !firstFrame || readySent.current) return
     readySent.current = true
     performance.mark('pp:ready')
-    game.loadingEnd()
+    game.loadingStep('Joining a room…')
     onReady?.()
     // Not needed yet, so it waits for the first idle moment: the audio engine. Built on
     // the first tap instead it froze that tap (a tap that beats it there still builds it).

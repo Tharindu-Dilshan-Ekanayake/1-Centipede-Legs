@@ -18,6 +18,8 @@ const RETRY_DELAY_MS = 4000
 const DUPLICATE_LOGIN = 4100
 /** Matchmaker: give up and play offline after this long (it holds a cold start ~45 s). */
 const MATCHMAKER_GIVE_UP_MS = 60_000
+/** However it's stuck (a request that's never answered), nobody waits longer than this for a room. */
+const STUCK_MS = 75_000
 const MATCHMAKER_BACKOFF_MS = [1000, 2000, 4000, 8000, 10000]
 
 const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '')
@@ -115,6 +117,14 @@ async function healthOf(url) {
   }
 }
 
+/**
+ * Fetches the networking code ahead of time, while the SDK is still finding out who you are:
+ * the loading screen waits for the room.
+ */
+export function prefetchNetwork() {
+  if (serverTarget()) import('@colyseus/sdk').catch(() => {})
+}
+
 function startLocal(identity, message) {
   // Boxity events are the server's to say: none without one.
   handleServerEvent('knobs', {})
@@ -124,6 +134,7 @@ function startLocal(identity, message) {
   // Not in a joinable room: friends can't be sent here.
   sdkGame('updateRoom', '')
   getGame().setNet({ mode: 'offline', players: 1, lobbyId: null, code: null, isPrivate: false, message })
+  getGame().setArrived(true)
 }
 
 function join(client, options, lobby) {
@@ -219,6 +230,8 @@ function attachRoom(room, identity, Callbacks, endpoint, gen) {
       case 'spawn':
         setClock(payload.now)
         placePlayer(payload.x, 0, payload.z)
+        // The last thing you need: your save came just before it.
+        getGame().setArrived(true)
         break
       case 'correct':
         placePlayer(payload.x, payload.y, payload.z)
@@ -294,6 +307,7 @@ function attachRoom(room, identity, Callbacks, endpoint, gen) {
     sdkGame('updateRoom', '')
     if (replaced || code === DUPLICATE_LOGIN) {
       getGame().setNet({ mode: 'replaced', message: 'Playing in another window' })
+      getGame().setArrived(true)
       return
     }
     if (leaving) {
@@ -378,7 +392,16 @@ export async function startConnection(identity, lobby = { mode: 'public' }) {
     return
   }
 
-  getGame().setNet({ mode: 'connecting', message: 'Connecting…' })
+  // No word of it on screen: the first time the loading screen is up, later (signing in) the
+  // game just goes on. (A room that was lost has said 'Reconnecting…' already.)
+  getGame().setNet({ mode: 'connecting' })
+  getGame().setArrived(false)
+  setTimeout(() => {
+    if (gen !== generation || getGame().arrived) return
+    generation += 1
+    stopConnection()
+    startLocal(identity, 'Could not reach the game server - playing offline')
+  }, STUCK_MS)
   // Loaded on demand: offline play never downloads the networking code, and online play
   // fetches it in parallel with the lobby rather than in front of it.
   const { Client, Callbacks } = await import('@colyseus/sdk')
@@ -453,7 +476,7 @@ async function joinThroughMatchmaker(gen, identity, gameId, lobby, Client, Callb
       if (gen !== generation) return
       console.warn('[net] matchmaker join failed', err)
       if (performance.now() - started > MATCHMAKER_GIVE_UP_MS) break
-      getGame().setNet({ mode: 'connecting', message: attempt === 0 ? 'Starting a server…' : 'Still connecting…' })
+      getGame().setNet({ mode: 'connecting', message: attempt === 0 ? 'Waking up the server…' : 'Almost there…' })
       await wait(MATCHMAKER_BACKOFF_MS[Math.min(attempt, MATCHMAKER_BACKOFF_MS.length - 1)])
       if (gen !== generation) return
     }
