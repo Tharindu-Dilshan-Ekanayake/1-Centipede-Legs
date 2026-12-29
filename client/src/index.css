@@ -500,3 +500,25 @@ canvas {
   transform-origin: left center;
   animation: pp-bump 0.35s ease-out;
 }
+
+/* The centipede on the loading screen (LoadingCentipede.jsx). */
+.pp-crawl-ball {
+  animation: pp-crawl-ball 0.32s ease-in-out infinite alternate;
+}
+.pp-crawl-leg {
+  transform-origin: 50% 10%;
+  animation: pp-crawl-leg 0.32s ease-in-out infinite alternate;
+}
+@keyframes pp-crawl-ball {
+  to {
+    transform: translateY(-0.45em);
+  }
+}
+@keyframes pp-crawl-leg {
+  from {
+    transform: rotate(-32deg);
+  }
+  to {
+    transform: rotate(32deg);
+  }
+}

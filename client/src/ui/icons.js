@@ -51,18 +51,17 @@ const trophy = svg(
   vgrad('tr-g', GOLD),
 )
 
-/** Levels and legs: the blue arm. */
+/** Levels and legs: one of the centipede's own, on its ball, in a big shoe. */
 const legs = svg(
-  `<path d="M14 88V64c0-20 22-30 38-14l4 3V34c-3-6-3-14 3-19 7-6 19-6 25 2 5 7 5 16-1 21l1 34c0 10-8 17-18 17z" fill="url(#mu-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M56 53c4 3 9 3 13-1" fill="none" stroke="${OUT}" stroke-width="5" stroke-linecap="round"/>
-  <path d="M62 24c3-3 8-4 12-2" fill="none" stroke="${OUT}" stroke-width="4" stroke-linecap="round"/>
-  <path d="M22 70c2-9 10-14 20-11" fill="none" stroke="#e6f6ff" stroke-width="5" stroke-linecap="round" opacity=".85"/>
-  <path d="M64 15c4-2 9-1 12 1" fill="none" stroke="#e6f6ff" stroke-width="4" stroke-linecap="round" opacity=".85"/>`,
-  vgrad('mu-g', [
-    [0, '#a5dcff'],
-    [0.55, '#4fa8f5'],
-    [1, '#2f6fe0'],
-  ]),
+  `<g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M36 32l19 20-14 24" fill="none" stroke="${OUT}" stroke-width="35"/>
+    <path d="M36 32l19 20-14 24" fill="none" stroke="#f0b98a" stroke-width="23"/>
+    <path d="M22 95V78c0-7 5-11 11-9l21 3c6 7 14 6 25 9 10 2 16 7 16 14z" fill="#b5682f" stroke="${OUT}" stroke-width="6"/>
+    <path d="M25 90h67" fill="none" stroke="#fff3d6" stroke-width="7"/>
+  </g>
+  <circle cx="30" cy="25" r="22" fill="#ff5a34" stroke="${OUT}" stroke-width="6"/>
+  <path d="M12 33a20 20 0 0 0 36 0q-18 6-36 0z" fill="#fbe6b4"/>
+  <path d="M18 10a19 19 0 0 1 24 0q-3 8-12 8t-12-8z" fill="#b3171c"/>`,
 )
 
 /** A chunky cog for Settings. */

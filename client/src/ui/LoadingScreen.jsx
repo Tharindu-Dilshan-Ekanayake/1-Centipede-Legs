@@ -1,7 +1,7 @@
 import { useProgress } from '@react-three/drei'
 import { useEffect, useState } from 'react'
 
-import { iconUrl } from './icons'
+import LoadingCentipede from './LoadingCentipede'
 import StrokeText from './StrokeText'
 
 const TIPS = [
@@ -74,8 +74,8 @@ export function LoadingScreen({ done }) {
         gap: 'min(32px, 3vh)',
       }}
     >
-      <div className="pp-bounce" aria-hidden="true">
-        <img src={iconUrl('legs')} alt="" draggable={false} style={{ width: 'min(130px, 22vh)', height: 'min(130px, 22vh)' }} />
+      <div style={{ fontSize: 'min(14px, 2.2vh, 3.3vw)' }}>
+        <LoadingCentipede />
       </div>
 
       {/* The game's name: +1 CENTIPEDE over a big rainbow LEGS, tilted like a sticker. */}
@@ -110,7 +110,8 @@ export function LoadingScreen({ done }) {
             <StrokeText stroke={5}>{done ? 'READY!' : `LOADING ${Math.round(shown)}%`}</StrokeText>
           </div>
         </div>
-        <p className="mt-2 text-center text-base md:text-lg">
+        {/* One line, however long: a little wider than the bar on a phone held upright. */}
+        <p className="mt-2 text-center" style={{ margin: '8px -8vw 0', fontSize: 'min(18px, 3.5vw)' }}>
           <StrokeText stroke={4}>{tip}</StrokeText>
         </p>
       </div>
