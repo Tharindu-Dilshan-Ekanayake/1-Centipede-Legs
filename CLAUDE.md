@@ -161,6 +161,10 @@ look finished, not like something is missing. Use the cheap techniques already h
 - **Falling is funny, never a scolding:** the hint while you fall, then SPLAT! and a joke (`game/funny.js`),
   legs that flail and a body that wobbles (`squash` in `creatures.js`). It's all in the matrices: no new
   draw calls. Never two texts over each other.
+- **Sound is made in code, no files** (`client/src/audio/`). Your feet (`game/footsteps.js`, yours only) are one calm
+  pit-pat, the same on every floor and wall: a sound per floor, notes, thuds and a "shh" were all annoying, so don't bring
+  them back. Whatever is heard often stays well under the music, with nothing low and nothing strictly in time (that's
+  a drum). A limiter keeps big moments from cracking.
 - **Emotes** (`shared/emotes.js`, button beside the jump button, keys G and 1-8): a pose in `critter/poses.js`
   (matrices only: no new draw calls), a sound in `sfx.js`, a face in `icons.js` and a line in a bubble. The
   id goes along with the position (`e`), and the server passes on only ids it knows. They work while
