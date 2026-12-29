@@ -8,7 +8,8 @@
    * HUD unit: one pixel of the 1920x1080 reference layout, scaled to fit the viewport
    * and floored so touch targets stay usable on phones.
    */
-  --px: clamp(0.3px, min(100vw / 1920, 100vh / 1080), 1.4px);
+  --px-screen: clamp(0.3px, min(100vw / 1920, 100vh / 1080), 1.4px);
+  --px: var(--px-screen);
   /* The toy bricks' studs, laid over a colour (.pp-studs, .pp-chunky). */
   --studs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M13 27V13h14' fill='none' stroke='%23fff' stroke-opacity='.2' stroke-width='4'/%3E%3Cpath d='M13 29h16V13' fill='none' stroke='%23000' stroke-opacity='.1' stroke-width='3'/%3E%3C/svg%3E");
 }
@@ -19,6 +20,25 @@
  * slightly larger unit, since its width is free. Positions live here, not inline, so the
  * media queries can move them.
  */
+/*
+ * Popups stay clear of Boxity's banners: room at both sides and along the bottom, as big as
+ * the banner there, or that share of a small screen. The popup's own unit shrinks to fit what's
+ * left (--fit: the popup's design width, with its corner button).
+ */
+.pp-panel-room {
+  --ad-side: 8px;
+  --ad-bottom: min(100px, 12dvh);
+  padding: 0 var(--ad-side) var(--ad-bottom);
+}
+@media (orientation: landscape) {
+  .pp-panel-room {
+    --ad-side: min(310px, 27vw);
+    --ad-bottom: min(100px, 23dvh);
+  }
+}
+.pp-panel-fit {
+  --px: min(var(--px-screen), (100vw - 2 * var(--ad-side)) / var(--fit));
+}
 .hud-left {
   left: calc(var(--px) * 14);
   top: calc(var(--px) * 160);

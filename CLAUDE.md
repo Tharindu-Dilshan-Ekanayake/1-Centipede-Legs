@@ -181,7 +181,8 @@ look finished, not like something is missing. Use the cheap techniques already h
 - **Boxity events** change the game through the knobs in `shared/knobs.js`, and nothing else does. Every
   Win or XP earned in play goes through `earned()`; things bought never do. Keys are permanent, every value
   in a range must work, and Boxity draws all event news: build none here.
-- **No banner ads, anywhere** (`show: false` on every screen in `integration.js`; a new screen needs it too).
+- **Boxity may draw banners around popups**: a popup leaves room at both sides and the bottom (`.pp-panel-room` in
+  `index.css`), and new popups go through `Panel.jsx`. The game draws no ads of its own.
   The only ads are the shop's two rewarded videos: x2 XP and x2 Wins.
 - A token Boxity refuses makes a guest, never the account the client names (`bloxityApi.js`).
 - Position updates stay at 10 Hz with interpolation. Never send from `useFrame`.

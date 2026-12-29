@@ -53,7 +53,7 @@ export function DailyRewardsPanel() {
   // Claimed the seventh today: the whole week shows as done until tomorrow.
   const done = !ready && day === 0 && streak > 0 ? DAILY_REWARDS.length : day
   return (
-    <Panel title="Daily Rewards" icon="calendar" width={1240}>
+    <Panel title="Daily Rewards" icon="calendar" width={1100}>
       <div className="flex items-center justify-between" style={{ padding: `0 ${u(10)} ${u(14)}` }}>
         <span style={{ fontSize: u(36) }}>
           <StrokeText stroke={u(8)} gradient={GRADIENTS.gold}>
