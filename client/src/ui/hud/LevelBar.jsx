@@ -87,14 +87,15 @@ const LEVEL_PACKS = [
 function LevelButtons() {
   const openPanel = useGame((s) => s.openPanel)
   return (
-    <div className="flex" style={{ gap: u(14) }}>
+    // Room above for the prices, clear of the bar.
+    <div className="flex" style={{ gap: u(14), marginTop: u(26) }}>
       {LEVEL_PACKS.map(({ sku, label, face }) => (
-        <BuyButton key={sku} sku={sku} title={label} face={face} style={{ width: u(242), height: u(80), gap: u(4), justifyContent: 'flex-start', paddingLeft: u(8) }}>
+        <BuyButton key={sku} sku={sku} title={label} face={face} style={{ width: u(246), height: u(80), gap: u(4), justifyContent: 'flex-start', paddingLeft: u(8) }}>
           <Icon name="legs" size={u(54)} />
-          <span style={{ fontSize: u(32) }}>
+          <span style={{ fontSize: u(30) }}>
             <StrokeText stroke={u(7)}>{label}</StrokeText>
           </span>
-          <span className="absolute flex leading-none" style={{ right: u(-4), top: u(-25) }}>
+          <span className="absolute flex leading-none" style={{ right: u(4), top: u(-40) }}>
             <Price sku={sku} size={30} />
           </span>
         </BuyButton>

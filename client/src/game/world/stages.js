@@ -143,7 +143,7 @@ export function buildSection(i, set, glass, text) {
     gap: 1.02,
   })
   // By the side wall, or it comes between you and the camera.
-  if (s.sign) hintBoard(set, text, i === 0 ? -11.8 : -10.6, s.y0, i === 0 ? s.z0 - 5 : s.z0 - 17, s.sign)
+  if (s.sign) hintBoard(set, text, i === 0 ? -8.8 : -10.6, s.y0, i === 0 ? s.z0 - 5 : s.z0 - 17, s.sign)
 
   for (const a of s.arrows) {
     // None behind the title: they would show between its letters.

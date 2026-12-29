@@ -11,12 +11,12 @@ import Icon from '../Icon'
 import StrokeText from '../StrokeText'
 import Panel from './Panel'
 
-/** One side of a before-and-after line: a coloured brick with its icon behind the words. */
+/** One side of a before-and-after line: a coloured brick with its icon before the words. */
 function Brick({ icon, face, children }) {
   return (
-    <span className="pp-studs relative flex flex-1 items-center justify-center" style={{ height: u(100), ...brick(face), border: `${u(5)} solid #1b1b1f`, borderRadius: u(6) }}>
-      <Icon name={icon} size={u(84)} style={{ position: 'absolute' }} />
-      <span className="relative" style={{ fontSize: u(38) }}>
+    <span className="pp-studs relative flex flex-1 items-center justify-center" style={{ height: u(100), gap: u(8), ...brick(face), border: `${u(5)} solid #1b1b1f`, borderRadius: u(6) }}>
+      <Icon name={icon} size={u(64)} />
+      <span style={{ fontSize: u(36) }}>
         <StrokeText stroke={u(8)}>{children}</StrokeText>
       </span>
     </span>
