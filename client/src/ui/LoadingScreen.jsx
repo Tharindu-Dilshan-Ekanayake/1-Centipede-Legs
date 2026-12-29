@@ -5,28 +5,35 @@ import { iconUrl } from './icons'
 import StrokeText from './StrokeText'
 
 const TIPS = [
-  'Hang from a pull-up bar to gain Power automatically!',
-  'More Power = you fly further, and every metre pays Wins!',
-  'Let go at the very top of the stretch for a PERFECT launch: x1.5 distance, x1.6 Wins!',
-  'Rebirth at max level for x2, x3, x4... Power and a higher level cap.',
-  'The further you fly, the more each metre pays.',
-  'Spend Wins on stretchier arms, pets and better pull-up bars.',
-  'Pets multiply all the Power you gain.',
-  'You earn Power every second you fly!',
-  'Every pair of arms looks different - collect all 24!',
+  'Every step on a treadmill grows your body!',
+  'More levels = more legs = more Grip to climb with.',
+  'Walk into a wall to climb it. Jump to let go!',
+  'The purple WIN pads pay double!',
+  'Spend Wins on new bodies: each one trains faster.',
+  'Pop the bubbles while you run for extra XP!',
+  'Rebirth for more XP from every step, forever.',
+  'Stay on the white frames: red glass is slippery!',
+  'Come back tomorrow for a bigger daily reward.',
+  'Hold up on a zigzag: your centipede finds the way!',
+  'Call a race: everyone in it is just as fast!',
+  'A rubber duck on your head? See the Shop!',
+  'Finish all three daily quests for a bonus!',
+  'Your legs keep training while you are away.',
 ]
 
 /**
- * The loading screen's backdrop, a launch park at golden hour in plain CSS (no image to
- * download): two floodlights glowing over a deep blue sky that warms to the horizon, the
- * dark line of the far stand, and the striped runway below it. Layers, top first.
+ * The loading screen's backdrop, the yard under a cyan sky in plain CSS (no image to
+ * download): a few puffy clouds, the brick wall, and the striped lawn. Layers, top first.
  */
-const STADIUM_BACKDROP = [
-  'radial-gradient(circle at 14% 20%, rgba(255,250,225,0.95) 0 0.9%, rgba(255,236,190,0.35) 3%, transparent 9%)',
-  'radial-gradient(circle at 86% 20%, rgba(255,250,225,0.95) 0 0.9%, rgba(255,236,190,0.35) 3%, transparent 9%)',
-  'repeating-linear-gradient(180deg, rgba(255,255,255,0.8) 0 3px, transparent 3px 52px) bottom / 100% 40% no-repeat',
-  'repeating-linear-gradient(180deg, #2b9a47 0 26px, #37b455 26px 52px) bottom / 100% 40% no-repeat',
-  'linear-gradient(180deg, #132f74 0%, #2c5fc0 30%, #f0a067 50%, #ffd08c 54%, #232d48 54.4%, #34436a 60%)',
+const cloud = (x, y, s) =>
+  [[-7, 1.6, 4.2], [0, 0, 6], [7, 1.4, 4.6]].map(([dx, dy, r]) => `radial-gradient(circle at ${x + dx * s}% ${y + dy * s}%, #ffffff 0 ${r * s}vmin, transparent ${r * s + 0.15}vmin)`).join(', ')
+const YARD_BACKDROP = [
+  cloud(16, 17, 1),
+  cloud(80, 11, 1.2),
+  cloud(60, 30, 0.7),
+  'repeating-linear-gradient(90deg, #66e81c 0 9vw, #57cd17 9vw 18vw) bottom / 100% 26% no-repeat',
+  'repeating-linear-gradient(90deg, #c98a35 0 5vw, #b0752a 5vw 10vw) 0 74% / 100% 17% no-repeat',
+  'linear-gradient(180deg, #19b9f2 0%, #b8f4f4 70%)',
 ].join(', ')
 
 /**
@@ -59,38 +66,40 @@ export function LoadingScreen({ done }) {
 
   return (
     <div
-      className="pp-font absolute inset-0 z-[100] flex flex-col items-center justify-center gap-8 transition-opacity duration-500"
+      className="pp-font absolute inset-0 z-[100] flex flex-col items-center justify-center transition-opacity duration-500"
       style={{
         opacity: done ? 0 : 1,
-        background: STADIUM_BACKDROP,
+        background: YARD_BACKDROP,
+        // By height as well: on a phone held sideways it all has to fit.
+        gap: 'min(32px, 3vh)',
       }}
     >
-      <div className="pp-loading-disc" aria-hidden="true">
-        <img src={iconUrl('tire')} alt="" width="150" height="150" draggable={false} />
+      <div className="pp-bounce" aria-hidden="true">
+        <img src={iconUrl('legs')} alt="" draggable={false} style={{ width: 'min(130px, 22vh)', height: 'min(130px, 22vh)' }} />
       </div>
 
-      {/* The game's name: +1 ARM over a big rainbow LENGTH, tilted like a sticker. */}
+      {/* The game's name: +1 CENTIPEDE over a big rainbow LEGS, tilted like a sticker. */}
       <h1 className="m-0 flex flex-col items-center text-center leading-none" style={{ transform: 'rotate(-3deg)' }}>
-        <span style={{ fontSize: 'clamp(36px, 8vw, 84px)' }}>
+        <span style={{ fontSize: 'clamp(34px, min(7vw, 14vh), 76px)' }}>
           <StrokeText stroke="0.16em" gradient="linear-gradient(180deg, #ffffff 0%, #ffffff 55%, #ffe36b 56%, #ffb21e 100%)">
-            +1 ARM
+            +1 CENTIPEDE
           </StrokeText>
         </span>
-        <span style={{ fontSize: 'clamp(44px, 10vw, 118px)', marginTop: '-0.08em' }}>
+        <span style={{ fontSize: 'clamp(60px, min(11vw, 22vh), 132px)', marginTop: '-0.08em' }}>
           <StrokeText
             stroke="0.15em"
             gradient="linear-gradient(90deg, #ff4a4a 0%, #ff9a1e 18%, #ffe23a 36%, #4be05a 54%, #2fd0ff 72%, #b05cff 90%, #ff5fd2 100%)"
           >
-            LENGTH
+            LEGS
           </StrokeText>
         </span>
         <span className="text-base md:text-xl" style={{ marginTop: '0.4em' }}>
-          <StrokeText stroke={5}>TRAIN • STRETCH • FLY • REBIRTH</StrokeText>
+          <StrokeText stroke={5}>TRAIN • GROW • CLIMB • REBIRTH</StrokeText>
         </span>
       </h1>
 
       <div className="w-[min(560px,80vw)]">
-        <div className="relative h-9 overflow-hidden rounded-xl border-4 border-black bg-black/40">
+        <div className="relative h-9 rounded-xl border-4 border-black bg-black/40">
           <div
             // Scaled, not resized: it moves while the game is starting up, and a transform
             // never needs a layout.
@@ -101,7 +110,7 @@ export function LoadingScreen({ done }) {
             <StrokeText stroke={5}>{done ? 'READY!' : `LOADING ${Math.round(shown)}%`}</StrokeText>
           </div>
         </div>
-        <p className="mt-4 text-center text-base md:text-lg">
+        <p className="mt-2 text-center text-base md:text-lg">
           <StrokeText stroke={4}>{tip}</StrokeText>
         </p>
       </div>

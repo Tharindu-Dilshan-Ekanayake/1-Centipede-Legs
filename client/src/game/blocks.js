@@ -12,7 +12,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { STYLE } from './materials'
+import { isMoving, sharedMaterials, STYLE } from './materials'
 
 /**
  * Batching helpers. The world is thousands of boxes; drawn one mesh each it would blow
@@ -70,6 +70,20 @@ export class BlockSet {
   merge(other) {
     for (let i = 0; i < other.data.length; i += 1) this.data.push(other.data[i])
     return this
+  }
+
+  /** The meshes that draw it all: one, and one more if any of its patterns move. */
+  buildAll() {
+    const still = new BlockSet()
+    const moving = new BlockSet()
+    for (let i = 0; i < this.data.length; i += FIELDS) {
+      const { data } = isMoving(this.data[i + FIELDS - 1]) ? moving : still
+      for (let k = 0; k < FIELDS; k += 1) data.push(this.data[i + k])
+    }
+    const materials = sharedMaterials()
+    const meshes = [still.build(materials.toy)]
+    if (moving.count) meshes.push(moving.build(materials.moving))
+    return meshes
   }
 
   /**
@@ -150,7 +164,9 @@ export class PropBuilder {
    *           color?: string, style?: number }} options rotation is Euler XYZ radians
    */
   add(geometry, { position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, color = '#ffffff', style = STYLE.SMOOTH } = {}) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+    // Indexed, so triangles share their corners: a third of the vertices for the GPU.
+    const g = geometry.clone()
+    if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i))
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal') g.deleteAttribute(name)
     }

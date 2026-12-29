@@ -1,11 +1,12 @@
 /**
  * The game's icon set, hand-drawn as SVG: glossy cartoon style with thick dark outlines,
- * matching the reference HUD. Strings rather than components so the same art feeds
- * both the DOM HUD (<img src>) and the canvas-drawn 3D world labels.
+ * shown as <img> (Icon.jsx) so repeated icons share one decoded picture.
  *
  * Every icon uses a 100x100 viewBox. Gradient ids are prefixed per icon so icons can
  * be inlined side by side without clashing.
  */
+
+import { bodyById } from '@shared/balance'
 
 import rebirthImage from '../assets/rebirth.webp'
 
@@ -20,6 +21,7 @@ const IMAGE_ICONS = {
 const svg = (body, defs = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>${defs}</defs>${body}</svg>`
 
+/** For paths only: a gradient on a rect or a stroke freezes the game the first time it's drawn. */
 const vgrad = (id, stops) =>
   `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops
     .map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`)
@@ -36,12 +38,12 @@ const trophy = svg(
     <path d="M27 24H11c0 19 9 28 22 30" fill="none" stroke-width="13"/>
     <path d="M73 24h16c0 19-9 28-22 30" fill="none" stroke-width="13"/>
   </g>
-  <g fill="none" stroke="url(#tr-g)" stroke-width="5" stroke-linecap="round">
+  <g fill="none" stroke="#ffcf2e" stroke-width="5" stroke-linecap="round">
     <path d="M27 24H11c0 19 9 28 22 30"/><path d="M73 24h16c0 19-9 28-22 30"/>
   </g>
   <g stroke="${OUT}" stroke-width="5" stroke-linejoin="round" fill="url(#tr-g)">
     <path d="M42 62h16l3 15H39z"/>
-    <rect x="27" y="76" width="46" height="15" rx="5"/>
+    <rect x="27" y="76" width="46" height="15" rx="5" fill="#f79a0a"/>
     <path d="M22 12h56v22c0 19-12 30-28 30S22 53 22 34z"/>
   </g>
   <path d="M50 21l4.6 9.4 10.4 1.5-7.5 7.3 1.8 10.3L50 44.6l-9.3 4.9 1.8-10.3-7.5-7.3 10.4-1.5z" fill="#fffbd1" stroke="#d98900" stroke-width="2.5" stroke-linejoin="round"/>
@@ -49,78 +51,17 @@ const trophy = svg(
   vgrad('tr-g', GOLD),
 )
 
-const muscle = svg(
+/** Levels and legs: the blue arm. */
+const legs = svg(
   `<path d="M14 88V64c0-20 22-30 38-14l4 3V34c-3-6-3-14 3-19 7-6 19-6 25 2 5 7 5 16-1 21l1 34c0 10-8 17-18 17z" fill="url(#mu-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
   <path d="M56 53c4 3 9 3 13-1" fill="none" stroke="${OUT}" stroke-width="5" stroke-linecap="round"/>
   <path d="M62 24c3-3 8-4 12-2" fill="none" stroke="${OUT}" stroke-width="4" stroke-linecap="round"/>
-  <path d="M22 70c2-9 10-14 20-11" fill="none" stroke="#fff6c4" stroke-width="5" stroke-linecap="round" opacity=".85"/>
-  <path d="M64 15c4-2 9-1 12 1" fill="none" stroke="#fff6c4" stroke-width="4" stroke-linecap="round" opacity=".85"/>`,
+  <path d="M22 70c2-9 10-14 20-11" fill="none" stroke="#e6f6ff" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+  <path d="M64 15c4-2 9-1 12 1" fill="none" stroke="#e6f6ff" stroke-width="4" stroke-linecap="round" opacity=".85"/>`,
   vgrad('mu-g', [
-    [0, '#ffd84a'],
-    [0.6, '#ffa21c'],
-    [1, '#f07a00'],
-  ]),
-)
-
-const pets = svg(
-  `<path d="M17 40L22 8l24 22zM83 40L78 8 54 30z" fill="url(#pt-o)" stroke="${OUT}" stroke-width="5.5" stroke-linejoin="round"/>
-  <path d="M24 34l2-15 11 10zM76 34l-2-15-11 10z" fill="#ffc2c9"/>
-  <rect x="10" y="24" width="80" height="68" rx="18" fill="url(#pt-o)" stroke="${OUT}" stroke-width="6"/>
-  <path d="M38 26l3 10M50 25v11M62 26l-3 10" stroke="#c94a00" stroke-width="5" stroke-linecap="round"/>
-  <ellipse cx="50" cy="74" rx="22" ry="14" fill="#fff4e6" stroke="${OUT}" stroke-width="4"/>
-  <ellipse cx="33" cy="55" rx="8" ry="10" fill="${OUT}"/><ellipse cx="67" cy="55" rx="8" ry="10" fill="${OUT}"/>
-  <circle cx="30" cy="51" r="3.4" fill="#fff"/><circle cx="64" cy="51" r="3.4" fill="#fff"/>
-  <path d="M45 66h10l-5 5z" fill="#ff6f8f" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M42 76c4 4 12 4 16 0" fill="none" stroke="${OUT}" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M46 78c0 9 8 9 8 0" fill="#ff5f84" stroke="${OUT}" stroke-width="3"/>
-  <path d="M18 44c1-9 6-14 14-16" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".55"/>`,
-  vgrad('pt-o', [
-    [0, '#ffb14a'],
-    [1, '#ff7414'],
-  ]),
-)
-
-const items = svg(
-  `<path d="M34 22c0-14 32-14 32 0" fill="none" stroke="${OUT}" stroke-width="13" stroke-linecap="round"/>
-  <path d="M34 22c0-14 32-14 32 0" fill="none" stroke="#c4192c" stroke-width="5" stroke-linecap="round"/>
-  <rect x="14" y="20" width="72" height="72" rx="20" fill="url(#it-r)" stroke="${OUT}" stroke-width="6"/>
-  <rect x="26" y="52" width="48" height="32" rx="9" fill="url(#it-p)" stroke="${OUT}" stroke-width="5"/>
-  <path d="M26 64h48" stroke="${OUT}" stroke-width="4"/>
-  <rect x="40" y="30" width="20" height="16" rx="3" fill="#fff" stroke="${OUT}" stroke-width="4"/>
-  <path d="M44 34v8l6-5 6 5v-8" fill="none" stroke="#e0213b" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M22 40c0-8 4-12 10-13" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".55"/>`,
-  vgrad('it-r', [
-    [0, '#ff6b62'],
-    [1, '#d6182b'],
-  ]) +
-    vgrad('it-p', [
-      [0, '#ff8a80'],
-      [1, '#e42a3b'],
-    ]),
-)
-
-const store = svg(
-  `<path d="M26 44c0-34 48-34 48 0" fill="none" stroke="${OUT}" stroke-width="14" stroke-linecap="round"/>
-  <path d="M26 44c0-34 48-34 48 0" fill="none" stroke="#5fc4ff" stroke-width="6" stroke-linecap="round"/>
-  <path d="M8 40h84l-9 48c-1 4-4 6-8 6H25c-4 0-7-2-8-6z" fill="url(#st-y)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <rect x="5" y="36" width="90" height="13" rx="6" fill="#ffe46b" stroke="${OUT}" stroke-width="5"/>
-  <path d="M30 58v26M43 58v26M57 58v26M70 58v26" stroke="#d18a00" stroke-width="5" stroke-linecap="round"/>
-  <path d="M18 66h64" stroke="#d18a00" stroke-width="4" stroke-linecap="round"/>`,
-  vgrad('st-y', [
-    [0, '#ffe25a'],
-    [1, '#ffa412'],
-  ]),
-)
-
-const calendar = svg(
-  `<rect x="10" y="16" width="80" height="76" rx="12" fill="#ffffff" stroke="${OUT}" stroke-width="6"/>
-  <path d="M10 28c0-7 5-12 12-12h56c7 0 12 5 12 12v12H10z" fill="url(#cl-r)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <rect x="26" y="6" width="9" height="20" rx="4" fill="#cfd8e3" stroke="${OUT}" stroke-width="4"/>
-  <rect x="65" y="6" width="9" height="20" rx="4" fill="#cfd8e3" stroke="${OUT}" stroke-width="4"/>
-  <g fill="#ff9a1f"><rect x="22" y="50" width="12" height="10" rx="2"/><rect x="44" y="50" width="12" height="10" rx="2"/><rect x="66" y="50" width="12" height="10" rx="2"/><rect x="22" y="68" width="12" height="10" rx="2"/><rect x="44" y="68" width="12" height="10" rx="2" fill="#2fd14a"/><rect x="66" y="68" width="12" height="10" rx="2"/></g>`,
-  vgrad('cl-r', [
-    [0, '#ff6b6b'],
-    [1, '#d91c3a'],
+    [0, '#a5dcff'],
+    [0.55, '#4fa8f5'],
+    [1, '#2f6fe0'],
   ]),
 )
 
@@ -138,94 +79,6 @@ const settings = svg(
   ]),
 )
 
-const star = svg(
-  `<path d="M50 8l12 25 27 4-20 19 5 27-24-13-24 13 5-27-20-19 27-4z" fill="#ffffff" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>`,
-)
-
-/**
- * Power (the code's `health`): a chunky lightning bolt, glossy yellow with a white shine.
- * Still named `heart`, so every place that showed Health shows Power.
- */
-const heart = svg(
-  `<path d="M58 6L18 56h24l-8 38 48-54H56z" fill="url(#ht-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M52 16L28 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>`,
-  vgrad('ht-g', [
-    [0, '#fffbd0'],
-    [0.45, '#ffd21f'],
-    [1, '#ff8a00'],
-  ]),
-)
-
-/**
- * A rubber arm at full stretch: a long pink arm snaking up from the bottom left, ringed
- * like a rubber band, ending in a big golden fist, with speed marks where it's pulled -
- * in a thick ink outline. Still named `tire`, so every place that showed the template's
- * tire (the LAUNCH button, the shop, the passes, the loading screen) shows the arm.
- */
-const STRETCH = 'M16 88C20 62 50 72 48 50S60 32 66 31'
-const tire = svg(
-  `<path d="${STRETCH}" fill="none" stroke="${OUT}" stroke-width="25" stroke-linecap="round"/>
-  <path d="${STRETCH}" fill="none" stroke="url(#ar-g)" stroke-width="15" stroke-linecap="round"/>
-  <path d="${STRETCH}" fill="none" stroke="#fff" stroke-width="15" stroke-dasharray="4 10" opacity=".5"/>
-  <circle cx="73" cy="27" r="17" fill="url(#ar-f)" stroke="${OUT}" stroke-width="6"/>
-  <path d="M66 12l3 8M74 10v10M82 12l-3 8" fill="none" stroke="${OUT}" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M61 20q2-6 6-8" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".85"/>
-  <path d="M6 60l10 4M7 73l10 1M30 94l3-9" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
-  <path d="M6 60l10 4M7 73l10 1M30 94l3-9" stroke="${OUT}" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`,
-  vgrad('ar-g', [
-    [0, '#ffa3dc'],
-    [1, '#e2318c'],
-  ]) +
-    vgrad('ar-f', [
-      [0, '#fff0a0'],
-      [0.5, '#ffcf2e'],
-      [1, '#f08c00'],
-    ]),
-)
-
-/** A round potion flask with a cork, filled with `liquid` and a small badge icon. */
-function potion(id, liquid, liquidDark, badge) {
-  return svg(
-    `<rect x="38" y="6" width="24" height="16" rx="4" fill="#c98a4b" stroke="${OUT}" stroke-width="5"/>
-    <path d="M40 22h20v12c16 5 26 18 26 32 0 18-16 30-36 30S14 84 14 66c0-14 10-27 26-32z" fill="#e8f6ff" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M18 64c10-6 22 4 32 0s22-6 32 0c0 16-14 26-32 26S18 80 18 64z" fill="url(#${id}-l)"/>
-    <path d="M24 56c2-8 8-14 16-16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-    ${badge}`,
-    vgrad(`${id}-l`, [
-      [0, liquid],
-      [1, liquidDark],
-    ]),
-  )
-}
-
-const potionWins = potion(
-  'pw',
-  '#4fd2ff',
-  '#1565e0',
-  `<path d="M38 62h24v6c0 7-5 12-12 12s-12-5-12-12z" fill="#ffd23a" stroke="${OUT}" stroke-width="3.5" stroke-linejoin="round"/>
-   <rect x="42" y="80" width="16" height="6" rx="2" fill="#ffd23a" stroke="${OUT}" stroke-width="3"/>`,
-)
-const potionHealth = potion(
-  'ph',
-  '#ff8aa4',
-  '#d4142a',
-  `<path d="M50 84c-3-3-14-10-15-18-1-5 3-9 7-9 3 0 6 2 8 5 2-3 5-5 8-5 4 0 8 4 7 9-1 8-12 15-15 18z" fill="#ffffff" stroke="${OUT}" stroke-width="3.5" stroke-linejoin="round"/>`,
-)
-
-/** A spotted egg in the given colours. */
-export function eggSvg(base, dark, spot) {
-  return svg(
-    `<path d="M50 6C28 6 12 40 12 62c0 20 17 32 38 32s38-12 38-32C88 40 72 6 50 6z" fill="url(#eg-g)" stroke="${OUT}" stroke-width="6"/>
-    <ellipse cx="34" cy="50" rx="7" ry="9" fill="${spot}"/><ellipse cx="62" cy="34" rx="6" ry="7" fill="${spot}"/>
-    <ellipse cx="66" cy="68" rx="9" ry="8" fill="${spot}"/><ellipse cx="44" cy="80" rx="5" ry="4" fill="${spot}"/>
-    <path d="M26 46c2-14 10-26 18-30" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>`,
-    vgrad('eg-g', [
-      [0, base],
-      [1, dark],
-    ]),
-  )
-}
-
 const close = svg(
   `<path d="M24 24l52 52M76 24L24 76" stroke="${OUT}" stroke-width="22" stroke-linecap="round"/>
   <path d="M24 24l52 52M76 24L24 76" stroke="#fff" stroke-width="11" stroke-linecap="round"/>`,
@@ -238,27 +91,6 @@ const arrowDown = svg(
 const check = svg(
   `<path d="M16 52l22 22 46-48" fill="none" stroke="${OUT}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M16 52l22 22 46-48" fill="none" stroke="#5cf064" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`,
-)
-
-const portal = svg(
-  `<circle cx="50" cy="50" r="42" fill="url(#po-g)" stroke="${OUT}" stroke-width="6"/>
-  <path d="M50 50c0-10 14-10 14 0 0 16-28 16-28 0 0-22 42-22 42 0 0 28-56 28-56 0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
-  `<radialGradient id="po-g"><stop offset="0" stop-color="#b8f3ff"/><stop offset="1" stop-color="#2f7fe6"/></radialGradient>`,
-)
-
-const starGold = svg(
-  `<path d="M50 6l13 27 29 4-21 20 5 29-26-14-26 14 5-29L8 37l29-4z" fill="url(#sg-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M38 30l7-13" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".75"/>`,
-  vgrad('sg-g', GOLD),
-)
-
-const fastForward = svg(
-  `<path d="M8 18l40 32-40 32z" fill="url(#ff-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M50 18l40 32-40 32z" fill="url(#ff-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>`,
-  vgrad('ff-g', [
-    [0, '#ffffff'],
-    [1, '#9fdcff'],
-  ]),
 )
 
 const SPEAKER = `<path d="M14 38h16l22-18v60L30 62H14z" fill="url(#sp-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
@@ -282,87 +114,159 @@ const soundOff = svg(
   SPEAKER_GRADIENT,
 )
 
-/** A quest scroll: parchment with two ticked lines and a red seal. */
+
+/** XP: a chunky lightning bolt, glossy yellow with a white shine. */
+const bolt = svg(
+  `<path d="M58 6L18 56h24l-8 38 48-54H56z" fill="url(#bo-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M52 16L28 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>`,
+  vgrad('bo-g', [
+    [0, '#fffbd0'],
+    [0.45, '#ffd21f'],
+    [1, '#ff8a00'],
+  ]),
+)
+
+/** The shop: a pink crate with a handle. */
+const shop = svg(
+  `<path d="M30 40L62 8l12 8-20 30" fill="none" stroke="${OUT}" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M30 40L62 8l12 8-20 30" fill="none" stroke="#ff6a94" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M8 34l42-14 42 14-7 44-35 16-35-16z" fill="url(#sh-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M8 34l42 16 42-16M50 50v44" fill="none" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M8 34l42-14 42 14-42 16z" fill="#7a1236" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M20 50l4 24M34 56l2 26" stroke="#ff9ab8" stroke-width="5" stroke-linecap="round" opacity=".7"/>`,
+  vgrad('sh-g', [
+    [0, '#ff4f80'],
+    [1, '#b8174c'],
+  ]),
+)
+
+/** A tear-off calendar; the day's number is written on it by the HUD. */
+const calendar = svg(
+  `<rect x="10" y="16" width="80" height="78" rx="12" fill="#ffffff" stroke="${OUT}" stroke-width="6"/>
+  <path d="M10 28c0-7 5-12 12-12h56c7 0 12 5 12 12v14H10z" fill="url(#cl-r)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <g fill="#e6edf5" stroke="${OUT}" stroke-width="4"><rect x="24" y="6" width="9" height="20" rx="4"/><rect x="45" y="6" width="9" height="20" rx="4"/><rect x="66" y="6" width="9" height="20" rx="4"/></g>`,
+  vgrad('cl-r', [
+    [0, '#ff6b6b'],
+    [1, '#d91c3a'],
+  ]),
+)
+
+const gift = svg(
+  `<rect x="14" y="44" width="72" height="48" rx="6" fill="#e0302f" stroke="${OUT}" stroke-width="6"/>
+  <rect x="8" y="30" width="84" height="20" rx="6" fill="#ff5a4a" stroke="${OUT}" stroke-width="6"/>
+  <path d="M42 30h16v62H42z" fill="#ffd52a" stroke="${OUT}" stroke-width="5"/>
+  <path d="M50 30C36 30 22 24 26 13s20-3 24 17c4-20 20-28 24-17s-10 17-24 17z" fill="#ffd52a" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M22 54v28" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5"/>`,
+)
+
+const bubble = svg(
+  `<circle cx="50" cy="50" r="42" fill="#4fbaff" stroke="${OUT}" stroke-width="6"/>
+  <circle cx="50" cy="50" r="34" fill="none" stroke="#fff" stroke-width="3" opacity=".6"/>
+  <path d="M54 22L34 54h13l-5 24 26-34H54z" fill="#ffd21f" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`,
+)
+
+const treadmill = svg(
+  `<path d="M58 14h30v14H70l4 44H60z" fill="#4a5578" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M6 66l64-6 22 14v14H14L6 80z" fill="url(#tm-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M22 66l8 20M38 64l8 22M54 62l8 24" stroke="${OUT}" stroke-width="5"/>`,
+  vgrad('tm-g', [
+    [0, '#ffd21f'],
+    [1, '#ff9a12'],
+  ]),
+)
+
+const lock = svg(
+  `<path d="M28 46V32c0-28 44-28 44 0v14" fill="none" stroke="${OUT}" stroke-width="16"/>
+  <path d="M28 46V32c0-28 44-28 44 0v14" fill="none" stroke="#dfe6ef" stroke-width="7"/>
+  <rect x="16" y="44" width="68" height="48" rx="10" fill="#ffbe35" stroke="${OUT}" stroke-width="6"/>
+  <path d="M50 60v14" stroke="${OUT}" stroke-width="9" stroke-linecap="round"/>`,
+)
+
+/** Daily quests: a list, two of three ticked. */
 const quest = svg(
-  `<path d="M22 12h50c8 0 12 5 12 12v54c0 7-5 12-12 12H28c-7 0-12-5-12-12V18c0-4 2-6 6-6z" fill="url(#qu-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M28 34l6 6 10-12M28 58l6 6 10-12" fill="none" stroke="#2fae4a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M52 36h20M52 60h20" stroke="${OUT}" stroke-width="5" stroke-linecap="round" opacity=".55"/>
-  <circle cx="74" cy="80" r="11" fill="#ff4a5a" stroke="${OUT}" stroke-width="5"/>
-  <path d="M26 20h40" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>`,
-  vgrad('qu-g', [
-    [0, '#fff6d6'],
-    [1, '#f2cf86'],
+  `<rect x="14" y="14" width="72" height="80" rx="10" fill="#b9763a" stroke="${OUT}" stroke-width="6"/>
+  <rect x="24" y="24" width="52" height="60" rx="4" fill="#fffaf0" stroke="${OUT}" stroke-width="4"/>
+  <rect x="36" y="6" width="28" height="18" rx="6" fill="#dfe6ef" stroke="${OUT}" stroke-width="5"/>
+  <path d="M52 40h16M52 56h16M52 72h16" stroke="#8a93a6" stroke-width="6" stroke-linecap="round"/>
+  <path d="M31 39l5 5 8-9M31 55l5 5 8-9" fill="none" stroke="#21b83c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 72h9" stroke="#ff6a3a" stroke-width="7" stroke-linecap="round"/>`,
+)
+
+/** A race: the chequered flag. */
+const flag = svg(
+  `<path d="M20 8v86" stroke="${OUT}" stroke-width="13" stroke-linecap="round"/><path d="M20 8v86" stroke="#d9a25a" stroke-width="5" stroke-linecap="round"/>
+  <path d="M24 12c22-10 40 10 66 0v46c-26 10-44-10-66 0z" fill="#ffffff" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M27 14c5-2 9-2 13-2v14c-4 0-8 0-13 2zM56 14c5 2 10 3 16 3v14c-6 0-11-1-16-3zM40 26c5 0 10 1 16 2v14c-6-2-11-3-16-3zM72 31c5 0 10-1 15-2v14c-5 2-10 2-15 2zM27 42c5-2 9-3 13-3v14c-4 0-8 0-13 2zM56 42c5 2 10 3 16 3v14c-6 0-11-1-16-4z" fill="${OUT}"/>`,
+)
+
+/** Back to the lobby. */
+const home = svg(
+  `<path d="M20 48v44h60V48" fill="#fff3d6" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M50 8L6 50l10 9 34-32 34 32 10-9z" fill="url(#ho-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M41 92V64h18v28z" fill="#a8652a" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`,
+  vgrad('ho-g', [
+    [0, '#ff7a6b'],
+    [1, '#d92c3f'],
   ]),
 )
 
-/** A streak flame: orange outside, gold within. */
-const flame = svg(
-  `<path d="M50 6c6 18 28 26 28 52 0 18-12 34-28 34S22 76 22 58c0-14 8-20 12-30 2 10 8 14 8 14 0-14 2-26 8-36z" fill="url(#fl-g)" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M50 50c4 8 14 12 14 24 0 9-6 14-14 14s-14-5-14-14c0-8 6-12 8-18 2 5 6 6 6 6 0-5-2-8 0-12z" fill="#ffe56b"/>`,
-  vgrad('fl-g', [
-    [0, '#ffcf3a'],
-    [0.6, '#ff7a1e'],
-    [1, '#e8350f'],
-  ]),
-)
-
-/** Two friends side by side. */
-const friends = svg(
-  `<circle cx="34" cy="34" r="14" fill="#ffd27a" stroke="${OUT}" stroke-width="6"/>
-  <circle cx="66" cy="30" r="14" fill="#ffd27a" stroke="${OUT}" stroke-width="6"/>
-  <path d="M10 88c0-18 10-30 24-30s24 12 24 30z" fill="#4fb8ff" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M44 84c0-18 9-30 22-30s24 12 24 30z" fill="#ff6ab8" stroke="${OUT}" stroke-width="6" stroke-linejoin="round"/>`,
-)
-
-export const ICON_SVGS = {
-  quest,
-  flame,
-  friends,
-  sound,
-  soundOff,
-  starGold,
-  fastForward,
-  trophy,
-  muscle,
-  pets,
-  items,
-  store,
-  calendar,
-  star,
-  settings,
-  heart,
-  tire,
-  potionWins,
-  potionHealth,
-  close,
-  arrowDown,
-  check,
-  portal,
+/** Three segments of a body, in its colours, for the shop and the unlock buttons. */
+function bodySvg(id) {
+  const { color } = bodyById(id)
+  const segment = (x, r) =>
+    `<path d="M${x - 9} ${66 + r * 0.3}v14M${x + 9} ${66 + r * 0.3}v14" stroke="${OUT}" stroke-width="13" stroke-linecap="round"/><path d="M${x - 9} ${66 + r * 0.3}v14M${x + 9} ${66 + r * 0.3}v14" stroke="#79bdf5" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="${x}" cy="52" r="${r}" fill="${color}" stroke="${OUT}" stroke-width="5"/><path d="M${x - r * 0.7} 64q${r * 0.7} ${r * 0.6} ${r * 1.4} 0" fill="#fff4d0" opacity=".85"/><ellipse cx="${x}" cy="39" rx="${r * 0.45}" ry="${r * 0.26}" fill="#000" opacity=".28"/>`
+  return svg(`${segment(20, 16)}${segment(44, 19)}${segment(72, 22)}`)
 }
 
-/** Egg colours by egg id, shared by the icons and the 3D eggs. */
-export const EGG_COLORS = {
-  basic: ['#ffffff', '#cdd6e2', '#e2e8f0'],
-  meadow: ['#7cf08a', '#2fae4a', '#c8ffd0'],
-  sunset: ['#ffc07a', '#ff6a3d', '#ffe2b8'],
-  unicorn: ['#f6eaff', '#d3b4ff', '#ffd1f0'],
-  volcano: ['#5a3a30', '#2a1814', '#ff6a14'],
-  // Sandy shell with blue waves, like the 3D Beach Egg (EggDisplays).
-  beach: ['#fff3dc', '#2fb8e0', '#bff4ff'],
+/** The emotes' faces: a little centipede's head, feelers and all, flat colours only. */
+const face = (color, dark, features) =>
+  svg(`<g fill="none" stroke-linecap="round" stroke="${OUT}"><path d="M36 28L26 10M64 28L74 10" stroke-width="7"/></g>
+  <g fill="${dark}" stroke="${OUT}" stroke-width="4"><circle cx="25" cy="10" r="7"/><circle cx="75" cy="10" r="7"/></g>
+  <circle cx="50" cy="57" r="36" fill="${color}" stroke="${OUT}" stroke-width="6"/>
+  <path d="M22 50c3-9 9-15 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".6"/>${features}`)
+const line = (d, width = 6, color = OUT) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
+const EYES = `<g fill="${OUT}"><circle cx="37" cy="52" r="6"/><circle cx="63" cy="52" r="6"/></g>`
+const SHUT = line('M30 54c3-6 11-6 14 0M56 54c3-6 11-6 14 0')
+const MOUTH = `<path d="M30 63h40c0 14-9 22-20 22s-20-8-20-22z" fill="#8c1230" stroke="${OUT}" stroke-width="5" stroke-linejoin="round"/>`
+const EMOTE_SVGS = {
+  hi: face('#8fe04c', '#4fa32a', `${EYES}${line('M36 68c7 9 21 9 28 0')}`),
+  laugh: face('#ffd63a', '#f09a12', `${SHUT}${MOUTH}<path d="M38 80c7-7 17-7 24 0-7 6-17 6-24 0z" fill="#ff6f8d"/>`),
+  dance: face('#ff8ad0', '#d13d95', `${EYES}${MOUTH}${line('M84 34V60M84 34l10 4', 5)}<ellipse cx="80" cy="61" rx="7" ry="5" fill="${OUT}"/>`),
+  roll: face('#66c6ff', '#2583d6', `${line('M44 52a7 7 0 1 1-7-7a4 4 0 1 1 0 7M70 52a7 7 0 1 1-7-7a4 4 0 1 1 0 7', 4)}<circle cx="50" cy="73" r="8" fill="#8c1230" stroke="${OUT}" stroke-width="5"/>`),
+  cry: face('#7fb2ff', '#3f6fd0', `${SHUT}${line('M36 78c7-10 21-10 28 0')}<path d="M32 60c-8 11-6 18 0 18s8-7 0-18zM68 60c-8 11-6 18 0 18s8-7 0-18z" fill="#e3f4ff" stroke="${OUT}" stroke-width="3"/>`),
+  angry: face('#ff5a4a', '#b81f1f', `${EYES}${line('M27 40l17 8M73 40l-17 8', 7)}${line('M34 76l8-7 8 7 8-7 8 7')}`),
+  sleep: face('#b79bff', '#7650d6', `${line('M30 53c4 5 10 5 14 0M56 53c4 5 10 5 14 0')}<circle cx="50" cy="72" r="6" fill="#4b2a96" stroke="${OUT}" stroke-width="4"/>${line('M74 24h14L74 40h14', 9)}${line('M74 24h14L74 40h14', 4, '#fff')}`),
+  toot: face('#b6d64a', '#7b9a20', `${line('M30 52h14')}<circle cx="63" cy="52" r="6" fill="${OUT}"/>${line('M38 72c8 6 18 4 24-4')}<g fill="#e9f7b0" stroke="${OUT}" stroke-width="4"><circle cx="84" cy="80" r="11"/><circle cx="70" cy="88" r="8"/></g>`),
 }
+
+/** The funny hats, flat colours only. `part` is a shape with the black line round it. */
+const part = (d, fill, width = 5) => `<path d="${d}" fill="${fill}" stroke="${OUT}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/>`
+const HAT_SVGS = {
+  banana: svg(`${part('M12 40c4 30 30 48 62 40 8-2 12-8 10-12-28 4-46-10-52-34z', '#ffe14a')}${part('M10 28l12-4 10 10-20 8z', '#8a6a2a')}${part('M80 66l10 2 1 12-12 2z', '#7a5a20')}${line('M26 46c6 16 20 27 40 29', 4, '#e0a800')}`),
+  roll: svg(`${part('M34 18h36c10 0 14 12 14 24v44l-10-6-10 6-10-6-10 6V42z', '#fbf9f2')}<ellipse cx="34" cy="42" rx="18" ry="24" fill="#fbf9f2" stroke="${OUT}" stroke-width="5"/><ellipse cx="34" cy="42" rx="7" ry="10" fill="#b98a55" stroke="${OUT}" stroke-width="4"/>${line('M54 62h22', 3, '#cfcabb')}`),
+  plunger: svg(`${part('M54 54L76 10l10 5-22 44z', '#d9a25a')}${part('M18 82c0-26 14-38 32-38s32 12 32 38z', '#e0372f')}${part('M12 80h76v11H12z', '#a81f22')}${line('M30 72c1-10 6-16 13-18', 5, '#ff9a8a')}`),
+  duck: svg(`${part('M14 56c10 4 22 2 28-4h34c12 4 14 34-6 38H36C20 90 10 76 14 56z', '#ffdf2e')}<circle cx="62" cy="34" r="22" fill="#ffdf2e" stroke="${OUT}" stroke-width="5"/>${part('M80 32l16 4-2 8-16 2z', '#ff8a1c')}<circle cx="68" cy="29" r="4.5" fill="${OUT}"/>${line('M36 66c4 10 18 10 24 0', 5, '#d99e00')}`),
+  chicken: svg(`${part('M12 40c8 10 18 14 28 14l12-8h26c10 24-4 44-28 44S10 72 12 40z', '#fbf9f2')}${part('M50 20c0-10 9-8 10-2 2-8 12-6 11 2 7-4 11 3 6 9H52z', '#e5262f')}<circle cx="64" cy="42" r="18" fill="#fbf9f2" stroke="${OUT}" stroke-width="5"/>${part('M81 38l14 6-14 7z', '#ffa51f')}${part('M76 54c6 2 6 12 0 13-6-1-6-10 0-13z', '#e5262f', 4)}<circle cx="69" cy="39" r="4" fill="${OUT}"/>${line('M34 68c4 8 14 8 20 0', 5, '#c9c2ae')}`),
+  cone: svg(`${part('M44 10h12l20 70H24z', '#ff6a1c')}${part('M39 30h22l5 17H34z', '#fbf9f2')}${part('M31 59h38l4 13H27z', '#fbf9f2')}${part('M10 78h80v12H10z', '#e65412')}`),
+  burger: svg(`${part('M12 44c0-22 18-32 38-32s38 10 38 32z', '#e8a94e')}${part('M10 44h80c0 8-8 10-13 6-5 6-12 6-17 0-5 6-14 6-19 0-5 6-13 6-18 0-6 4-13 2-13-6z', '#6fc23a')}${part('M14 58h72v12H14z', '#6e3a1c')}${part('M14 72h72c0 12-6 18-16 18H30c-10 0-16-6-16-18z', '#e0a04a')}<path d="M32 28l6-3M50 22h6M66 30l6 3M46 34h6" stroke="#fff3cf" stroke-width="5" stroke-linecap="round"/>`),
+  toilet: svg(`${part('M18 10h22v44H18z', '#ffcf33')}${part('M14 6h30v10H14z', '#fff0a0')}${part('M30 54h54c0 16-10 24-20 26l4 12H34l2-14c-6-6-8-14-6-24z', '#ffcf33')}${part('M28 46h60v11H28z', '#fff0a0')}<path d="M78 20l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff"/>`),
+}
+
+/** Icons that come in sets: `<set>:<id>`. */
+const SETS = { body: bodySvg, emote: (id) => EMOTE_SVGS[id], hat: (id) => HAT_SVGS[id] }
+
+export const ICON_SVGS = { trophy, legs, bolt, shop, calendar, gift, bubble, treadmill, lock, settings, close, arrowDown, check, sound, soundOff, quest, home, flag }
 
 const urlCache = new Map()
 
-/** `data:` URL for an icon name, or `egg:<id>` for an egg. */
+/** `data:` URL for an icon name, `body:<id>` for a body, `emote:<id>` for an emote or `hat:<id>` for a hat. */
 export function iconUrl(name) {
   if (IMAGE_ICONS[name]) return IMAGE_ICONS[name]
   let url = urlCache.get(name)
   if (url) return url
-  let markup = ICON_SVGS[name]
-  if (!markup && name.startsWith('egg:')) {
-    const colors = EGG_COLORS[name.slice(4)] || EGG_COLORS.basic
-    markup = eggSvg(...colors)
-  }
+  const [kind, id] = name.split(':')
+  const markup = id ? SETS[kind](id) : ICON_SVGS[name]
   if (!markup) return null
   url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
   urlCache.set(name, url)

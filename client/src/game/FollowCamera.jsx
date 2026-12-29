@@ -2,35 +2,81 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Vector3 } from 'three'
 
+import { NORMALS } from '@shared/mover'
+import { solidsNear } from '@shared/world'
+
 import { getBloxityState } from '../bloxity/store'
-import { launch } from './launch'
 import { placeLocalBubble } from './remote/nameplates'
-import { PULL_DIST } from './roll/path'
 import { runtime } from './runtime'
+import { seeThrough } from './text/glyphs'
 
-/** How high above the player's feet the camera aims. */
-const LOOK_HEIGHT = 1.6
+/** How far off the surface you're on the camera aims, along it and straight up. */
+const LOOK_OUT = 1.1
+const LOOK_UP = 0.8
 
-const MIN_DISTANCE = 4
+const MIN_DISTANCE = 4.5
 const MAX_DISTANCE = 26
+/** Extra room for a longer body: metres per drawn segment past the first few. */
+const LENGTH_ROOM = 0.16
 
-// Pitch limits, in radians. Stops the camera flipping over the top or sinking
-// under the ground.
-const MIN_PITCH = -0.05
-const MAX_PITCH = 1.2
+// Pitch limits, in radians. Low enough to look up under a roof you hang from.
+const MIN_PITCH = -0.75
+const MAX_PITCH = 1.25
 
 const DRAG_SENSITIVITY = 0.005
 const TOUCH_SENSITIVITY = 0.007
 const ZOOM_SENSITIVITY = 0.012
 
 // Higher = snappier. Framerate-independent via the exp() smoothing below.
-const POSITION_SMOOTHING = 10
-const LOOK_SMOOTHING = 14
+const LOOK_SMOOTHING = 11
+/** How quickly the camera comes in when something is in the way, and goes back out. */
+const PULL_IN = 18
+const LET_OUT = 3
+/** Kept this far off walls. */
+const CLEARANCE = 0.45
+/** Turning by itself (treadmills, roofs) waits this long after you last turned it (ms). */
+const HANDS_OFF_MS = 2500
 
-const _desired = new Vector3()
 const _target = new Vector3()
-/** How far the view has swung round for the stretch (0-1), eased. */
-let stretchView = 0
+
+/**
+ * How far from (x, y, z) along unit (dx, dy, dz) the first solid is, up to `max`: the
+ * camera stops short of it rather than looking at the inside of a wall.
+ */
+function clearDistance(x, y, z, dx, dy, dz, max) {
+  const list = solidsNear(z)
+  let nearest = max
+  for (let i = 0; i < list.length; i += 1) {
+    const s = list[i]
+    let enter = 0
+    let leave = nearest
+    // One slab per axis.
+    for (let axis = 0; axis < 3; axis += 1) {
+      const from = axis === 0 ? x : axis === 1 ? y : z
+      const along = axis === 0 ? dx : axis === 1 ? dy : dz
+      const min = (axis === 0 ? s.minX : axis === 1 ? s.minY : s.minZ) - CLEARANCE
+      const max_ = (axis === 0 ? s.maxX : axis === 1 ? s.maxY : s.maxZ) + CLEARANCE
+      if (Math.abs(along) < 1e-6) {
+        if (from <= min || from >= max_) {
+          leave = -1
+          break
+        }
+        continue
+      }
+      const a = (min - from) / along
+      const b = (max_ - from) / along
+      enter = Math.max(enter, Math.min(a, b))
+      leave = Math.min(leave, Math.max(a, b))
+      if (enter > leave) break
+    }
+    // (Starting inside one - right up against a wall - doesn't count as in the way.)
+    if (enter <= leave && enter > 0.01 && enter < nearest) nearest = enter
+  }
+  return nearest
+}
+
+/** The short way round from angle `a` to `b`. */
+const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
 /**
  * Third-person orbit camera around the player.
@@ -38,16 +84,17 @@ let stretchView = 0
  * Mouse: drag (either button) orbits, wheel zooms. Touch: one-finger drag orbits (the
  * joystick owns the left side of the screen as a separate element), pinch zooms.
  *
- * Orbit state lives in `runtime.camera`, so the roll can hand the camera
- * back exactly where it took it from. Drag speed is scaled by the player's Boxity
- * camera_sensitivity setting. Also places your own chat bubble each frame, once the
- * camera has moved (it needs the final camera to project).
+ * It keeps clear of walls, drops under roofs you hang from, and swings round behind you
+ * on a treadmill. Drag speed is scaled by the player's Bloxity camera_sensitivity
+ * setting. Also places your own chat bubble each frame, once the camera has moved.
  */
 export function FollowCamera() {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
   const lookAt = useRef(new Vector3())
   const initialised = useRef(false)
+  const shownDistance = useRef(8)
+  const shownPitch = useRef(0.36)
 
   useEffect(() => {
     const el = gl.domElement
@@ -90,6 +137,7 @@ export function FollowCamera() {
         (e.pointerType === 'touch' ? TOUCH_SENSITIVITY : DRAG_SENSITIVITY) * getBloxityState().cameraSensitivity
       orbit.yaw -= dx * sensitivity
       orbit.pitch = Math.min(MAX_PITCH, Math.max(MIN_PITCH, orbit.pitch + dy * sensitivity))
+      orbit.touchedAt = performance.now()
     }
 
     const endDrag = (e) => {
@@ -125,48 +173,47 @@ export function FollowCamera() {
   }, [gl])
 
   useFrame((state, rawDelta) => {
-    if (runtime.camera.mode !== 'follow') {
-      // Whoever owns the camera now is moving it; pick up smoothly when it's handed back.
-      lookAt.current.copy(runtime.player.position).setY(runtime.player.position.y + LOOK_HEIGHT)
-      placeLocalBubble(camera, state.size.width, state.size.height)
-      return
-    }
     const delta = Math.min(rawDelta, 0.05)
-    const p = runtime.player.position
-    // Holding the launch posts: swing round to three-quarters on, back and a little lower,
-    // so the stretching arms and the posts stay in view (and clear of the LAUNCH button
-    // below), more the further back you've walked.
-    const want = launch.gripping || launch.released ? 0.35 + 0.65 * Math.min(1, launch.back / PULL_DIST) : 0
-    stretchView += (want - stretchView) * (1 - Math.exp(-6 * delta))
-    _target.set(p.x, p.y + LOOK_HEIGHT - 1.3 * stretchView, p.z)
+    const orbit = runtime.camera
+    const { position: p, mover, pad } = runtime.player
+    const normal = NORMALS[mover.n]
+    _target.set(p.x + normal[0] * LOOK_OUT, p.y + normal[1] * LOOK_OUT + LOOK_UP, p.z + normal[2] * LOOK_OUT)
 
-    // Spherical -> cartesian. yaw 0 puts the camera south of the player, looking north.
-    const yaw = runtime.camera.yaw + 0.75 * stretchView
-    const pitch = runtime.camera.pitch + 0.16 * stretchView
-    const distance = runtime.camera.distance + 1.5 * stretchView
-    const horizontal = Math.cos(pitch) * distance
-    _desired.set(
-      _target.x + Math.sin(yaw) * horizontal,
-      Math.max(_target.y + Math.sin(pitch) * distance, 0.6),
-      _target.z + Math.cos(yaw) * horizontal,
-    )
+    const handsOff = performance.now() - orbit.touchedAt > HANDS_OFF_MS
+    // Behind you, a little to the side, while you run on a treadmill.
+    if (pad >= 0 && handsOff) orbit.yaw += turnTo(orbit.yaw, -Math.PI / 2 + 0.35) * (1 - Math.exp(-3 * delta))
+    // Under a roof: from below, or there'd be nothing but roof to see.
+    const wantPitch = mover.n === 5 ? Math.min(orbit.pitch, -0.12) : mover.mode === 'climb' ? Math.min(orbit.pitch, 0.3) : orbit.pitch
 
-    // After a slide the camera is far down the hill; jump back rather than swoop.
-    if (runtime.camera.snap) {
-      runtime.camera.snap = false
+    if (orbit.snap) {
+      orbit.snap = false
       initialised.current = false
     }
+    const fresh = !initialised.current
+    initialised.current = true
 
-    if (!initialised.current) {
-      // Avoid a long swoop in from wherever the default camera started.
-      camera.position.copy(_desired)
-      lookAt.current.copy(_target)
-      initialised.current = true
-    }
+    shownPitch.current += (wantPitch - shownPitch.current) * (fresh ? 1 : 1 - Math.exp(-6 * delta))
+    if (fresh) lookAt.current.copy(_target)
+    else lookAt.current.lerp(_target, 1 - Math.exp(-LOOK_SMOOTHING * delta))
 
-    camera.position.lerp(_desired, 1 - Math.exp(-POSITION_SMOOTHING * delta))
-    lookAt.current.lerp(_target, 1 - Math.exp(-LOOK_SMOOTHING * delta))
-    camera.lookAt(lookAt.current)
+    // Spherical -> cartesian. yaw 0 puts the camera south of the player, looking north.
+    const cos = Math.cos(shownPitch.current)
+    const dx = Math.sin(orbit.yaw) * cos
+    const dy = Math.sin(shownPitch.current)
+    const dz = Math.cos(orbit.yaw) * cos
+    const long = Math.max(0, runtime.creature.shown - 5) * LENGTH_ROOM
+    const want = Math.min(MAX_DISTANCE, orbit.distance + long)
+    const at = lookAt.current
+    const clear = clearDistance(at.x, at.y, at.z, dx, dy, dz, want)
+    const d = shownDistance.current
+    shownDistance.current = fresh ? clear : d + (clear - d) * (1 - Math.exp(-(clear < d ? PULL_IN : LET_OUT) * delta))
+
+    // A stage's big lettering between you and the camera would hide you as you climb.
+    const veil = mover.mode === 'climb' ? shownDistance.current * 0.75 : 0
+    seeThrough.value += (veil - seeThrough.value) * (1 - Math.exp(-5 * delta))
+
+    camera.position.set(at.x + dx * shownDistance.current, at.y + dy * shownDistance.current, at.z + dz * shownDistance.current)
+    camera.lookAt(at)
     camera.updateMatrixWorld()
     placeLocalBubble(camera, state.size.width, state.size.height)
   })

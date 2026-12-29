@@ -29,16 +29,32 @@ export async function postJson(url, payload, { headers = {}, fetchImpl = fetch, 
   return { status: res.status, body }
 }
 
+/**
+ * Asks Boxity whose game token this is: `{ user, carriedFrom }`; null if Boxity rejects it.
+ * Throws when Boxity can't say (unreachable, or an error of its own).
+ */
+export async function verifyGameToken(token, { fetchImpl = fetch, settings = bloxity } = {}) {
+  const { status, body } = await postJson(
+    apiUrl('/v1/auth/game-token/verify', settings),
+    { gameSlug: settings.gameSlug },
+    { headers: { Authorization: `Bearer ${token}` }, fetchImpl },
+  )
+  // A platform error isn't a verdict on the player.
+  if (status >= 500) throw new Error(`Boxity answered ${status}`)
+  if (body?.valid !== true || !body.user?._id) return null
+  return { user: body.user, carriedFrom: body.carriedFrom }
+}
+
 /** A guest's save key: their own 'guest-...' id, or anything else made into one. */
 export const asGuestId = (id) => (id.startsWith('guest-') ? id : `guest-${id}`).slice(0, MAX_ID)
 
 /**
  * Who a joining player is, from their join options `{ playerId, name, token }`.
- * Resolves `{ playerId, verified, name?, carriedFrom }` or throws to refuse the join.
+ * Resolves `{ playerId, verified, name?, carriedFrom }`, or throws when there's no id at all.
  *
  * - With a token (a logged-in Boxity player): Boxity verifies it, and the account id
- *   it answers with is the save key - whatever playerId the client claimed. A token
- *   Boxity rejects refuses the join.
+ *   it answers with is the save key - whatever playerId the client claimed. With a token
+ *   Boxity rejects (run out, or made up) you're a guest, and never anyone's account.
  * - Without one, the claimed id is taken as a guest's. Boxity-hosted, it must be a
  *   guest id ('guest-...'), and anything else is made into one: a client can't open
  *   someone's account save by naming their account id. Off Boxity (development) any
@@ -46,7 +62,7 @@ export const asGuestId = (id) => (id.startsWith('guest-') ? id : `guest-${id}`).
  * - If Boxity can't be reached, the player still gets in, as a guest (see above), so
  *   an outage on the platform doesn't lock everyone out of the game.
  *
- * Only `verified` players count for Boxity leaderboards and receive Gems purchases.
+ * Only `verified` players count for Boxity leaderboards.
  */
 export async function resolveIdentity(options, { fetchImpl = fetch, settings = bloxity } = {}) {
   const claimed = String(options?.playerId || '').trim().slice(0, MAX_ID)
@@ -62,22 +78,16 @@ export async function resolveIdentity(options, { fetchImpl = fetch, settings = b
 
   let answer
   try {
-    answer = await postJson(
-      apiUrl('/v1/auth/game-token/verify', settings),
-      { gameSlug: settings.gameSlug },
-      { headers: { Authorization: `Bearer ${token}` }, fetchImpl },
-    )
+    answer = await verifyGameToken(token, { fetchImpl, settings })
   } catch (err) {
-    console.warn(`[auth] Boxity unreachable, ${claimed || 'player'} joins as a guest:`, err?.message || err)
+    console.warn(`[auth] Boxity can't be asked, ${claimed || 'player'} joins as a guest:`, err?.message || err)
     return unverified()
   }
-  // A platform error isn't a verdict on the player.
-  if (answer.status >= 500) {
-    console.warn(`[auth] Boxity answered ${answer.status}, ${claimed || 'player'} joins as a guest`)
+  if (!answer) {
+    console.warn(`[auth] Boxity rejected the token, ${claimed || 'player'} joins as a guest`)
     return unverified()
   }
-  const { valid, user, carriedFrom } = answer.body || {}
-  if (!valid || !user?._id) throw new Error('Invalid Boxity session')
+  const { user, carriedFrom } = answer
   return {
     playerId: String(user._id).slice(0, MAX_ID),
     verified: true,
@@ -88,17 +98,17 @@ export async function resolveIdentity(options, { fetchImpl = fetch, settings = b
 }
 
 /**
- * Whether Boxity confirms `rewardToken` as a rewarded ad watched to the end. Any
- * failure counts as no: an unconfirmed ad never pays.
+ * Whether Boxity confirms `rewardToken` as a rewarded ad watched to the end, for `placement`
+ * if Boxity says which it was for. Any failure counts as no: an unconfirmed ad never pays.
  */
-export async function verifyAdReward(rewardToken, { fetchImpl = fetch, settings = bloxity } = {}) {
+export async function verifyAdReward(rewardToken, placement, { fetchImpl = fetch, settings = bloxity } = {}) {
   try {
     const { body } = await postJson(
       apiUrl('/v1/ads/reward/verify', settings),
       { gameSlug: settings.gameSlug, rewardToken },
       { fetchImpl },
     )
-    return body?.valid === true
+    return body?.valid === true && (!body.placement || body.placement === placement)
   } catch (err) {
     console.warn('[ads] reward verify failed', err?.message || err)
     return false

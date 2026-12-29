@@ -7,3 +7,6 @@ client
 **/.env.*
 .git
 .github
+reference
+promo
+docs

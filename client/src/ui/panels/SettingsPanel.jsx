@@ -4,14 +4,14 @@ import { isMuted, onMutedChange, setMuted } from '../../audio/sfx'
 import { useQuality } from '../../store/quality'
 import StrokeText from '../StrokeText'
 import { ChunkyButton } from '../hud/parts'
-import { GRADIENTS, u } from '../hud/style'
+import { COLORS, GRADIENTS, u } from '../hud/style'
 import Panel from './Panel'
 
 /** The three graphics levels, as players see them (LOW suits phones; HIGH strong computers). */
 const GRAPHICS = [
-  { level: 'LOW', label: 'Low', blurb: 'Fastest', gradient: GRADIENTS.greenButton },
-  { level: 'MEDIUM', label: 'Medium', blurb: 'More effects', gradient: GRADIENTS.blueButton },
-  { level: 'HIGH', label: 'High', blurb: 'Best looking', gradient: GRADIENTS.purpleButton },
+  { level: 'LOW', label: 'Low', blurb: 'Fastest', face: COLORS.green },
+  { level: 'MEDIUM', label: 'Medium', blurb: 'More effects', face: COLORS.blue },
+  { level: 'HIGH', label: 'High', blurb: 'Best looking', face: COLORS.orange },
 ]
 
 function SectionTitle({ children }) {
@@ -35,7 +35,7 @@ export function SettingsPanel() {
   useEffect(() => onMutedChange(setMutedState), [])
 
   return (
-    <Panel title="SETTINGS" icon="settings" width={860}>
+    <Panel title="Settings" icon="settings" width={860}>
       <SectionTitle>Graphics</SectionTitle>
       <div className="grid grid-cols-3" style={{ gap: u(14) }}>
         {GRAPHICS.map((g) => {
@@ -43,7 +43,7 @@ export function SettingsPanel() {
           return (
             <ChunkyButton
               key={g.level}
-              gradient={selected ? g.gradient : GRADIENTS.greyButton}
+              face={selected ? g.face : COLORS.grey}
               onClick={() => setLevel(g.level, true)}
               title={g.blurb}
               radius={16}
@@ -65,11 +65,11 @@ export function SettingsPanel() {
       <div style={{ marginTop: u(28) }}>
         <SectionTitle>Sound</SectionTitle>
         <ChunkyButton
-          gradient={muted ? GRADIENTS.greyButton : GRADIENTS.greenButton}
+          face={muted ? COLORS.grey : COLORS.green}
           onClick={() => setMuted(!muted)}
           radius={16}
           border={5}
-          style={{ height: u(90), width: u(300) }}
+          style={{ height: u(90), width: u(340) }}
         >
           <span style={{ fontSize: u(44) }}>
             <StrokeText stroke={u(9)}>{muted ? 'Sound: OFF' : 'Sound: ON'}</StrokeText>

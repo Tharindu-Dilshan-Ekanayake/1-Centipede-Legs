@@ -1,204 +1,147 @@
 import { useState } from 'react'
 
-import { AD_REWARDS, GEM_PRODUCTS, PETS, SHOP } from '@shared/balance'
-import { formatNumber } from '@shared/format'
+import { AD_REWARDS, HATS, PRODUCTS } from '@shared/balance'
+import { formatClock } from '@shared/format'
 
-import { buyGems, isRewardedAvailable, useGemsBalance, watchRewardedAd } from '../../bloxity/services'
-import { buy } from '../../net/shop'
+import { isRewardedAvailable, watchRewardedAd } from '../../bloxity/services'
+import { actions } from '../../net/actions'
 import { useGame } from '../../store/game'
+import { BuyButton, ChunkyButton, Price, Wins } from '../hud/parts'
+import { COLORS, GRADIENTS, u } from '../hud/style'
 import Icon from '../Icon'
-import PetIcon from '../PetIcon'
-import RewardIcon from '../RewardIcon'
 import StrokeText from '../StrokeText'
-import { ChunkyButton, Price } from '../hud/parts'
-import { GRADIENTS, u } from '../hud/style'
+import useNow from '../useNow'
 import Panel from './Panel'
 
 const SECTIONS = [
-  { title: 'Passes', items: ['healthX2', 'winsX2', 'autoRoll'] },
-  { title: 'Training Pads', items: ['padVeryOp', 'padBest'] },
-  { title: 'Specials', items: ['sphinx'] },
+  { title: 'Boosts', skus: ['train_x2', 'wins_x2', 'auto_bubbles', 'starter_pack'] },
+  { title: 'Levels', skus: ['level_1', 'level_4', 'level_20'] },
+  { title: 'Treadmills', skus: ['pad_x10', 'pad_x25', 'pad_x50', 'pad_x100'] },
+  { title: 'Bodies', skus: ['body_hornet', 'body_leviathan', 'body_voidling'] },
 ]
 
-const ICONS = {
-  healthX2: 'heart',
-  winsX2: 'trophy',
-  autoRoll: 'tire',
-  padVeryOp: 'portal',
-  padBest: 'portal',
-}
-
-const BLURBS = {
-  healthX2: 'Double every Power gain, forever',
-  winsX2: 'Double the Wins from every launch, forever',
-  autoRoll: 'Stretches and launches you from the Launch Pad',
-  padVeryOp: 'Unlocks the x40 Diamond Pad',
-  padBest: 'Unlocks the x100 Galaxy Pad',
-  sphinx: `Limited: x${formatNumber(PETS.sphinx.mult)} Power pet`,
-}
-
-const BLURB_STYLE = { color: '#3a2a10', fontFamily: 'system-ui, sans-serif', fontWeight: 700 }
-
-/** A shop card: icon, name, what it does, and its button. */
-function Card({ icon, name, blurb, faded, children }) {
+function Card({ sku, owned }) {
+  const { name, blurb, icon } = PRODUCTS[sku]
   return (
-    <div
-      className="flex flex-col items-center text-center"
-      style={{ padding: u(10), borderRadius: u(8), border: `${u(5)} solid #111`, background: faded ? GRADIENTS.greyButton : GRADIENTS.rewardCard }}
-    >
-      {icon}
-      <span style={{ fontSize: u(name.length > 12 ? 24 : 30), lineHeight: 1.1 }}>
-        <StrokeText stroke={u(6)} style={{ whiteSpace: 'normal' }}>
-          {name}
-        </StrokeText>
-      </span>
-      <span className="whitespace-normal" style={{ fontSize: u(18), minHeight: u(44), margin: `${u(4)} 0` }}>
-        <span style={BLURB_STYLE}>{blurb}</span>
-      </span>
-      {children}
-    </div>
-  )
-}
-
-function SectionTitle({ children }) {
-  return (
-    <div style={{ fontSize: u(40), marginBottom: u(8) }}>
-      <StrokeText stroke={u(8)} gradient={GRADIENTS.gold}>
-        {children}
-      </StrokeText>
-    </div>
-  )
-}
-
-const GRID = { gridTemplateColumns: `repeat(auto-fill, minmax(${u(200)}, 1fr))`, gap: u(12) }
-
-/**
- * Boxity Gems: real-currency extras, priced by Boxity's catalog (the game only names
- * the sku). The purchase is confirmed to the game server by Boxity, which then grants
- * it; offline it's granted here once Boxity says it went through.
- */
-function GemsSection() {
-  const balance = useGemsBalance()
-  const [busy, setBusy] = useState(null)
-  const [message, setMessage] = useState(null)
-  const purchase = async (sku) => {
-    setBusy(sku)
-    setMessage(null)
-    const result = await buyGems(sku)
-    setBusy(null)
-    if (!result.success) setMessage(result.error ? `Purchase not completed: ${result.error}` : 'Purchase not completed')
-  }
-  return (
-    <div>
-      <div className="flex flex-wrap items-baseline justify-between" style={{ gap: u(10) }}>
-        <SectionTitle>Gems Shop</SectionTitle>
-        {balance !== null && (
-          <span style={{ fontSize: u(30) }}>
-            <StrokeText stroke={u(6)} fill="#7fe2ff">
-              {formatNumber(balance)} Gems
-            </StrokeText>
-          </span>
-        )}
+    <div className="flex items-center" style={{ padding: u(14), gap: u(16), background: 'rgba(12, 16, 34, 0.55)', border: `${u(5)} solid #1b1b1f`, borderRadius: u(14) }}>
+      <Icon name={icon} size={u(104)} />
+      <div className="flex min-w-0 flex-1 flex-col" style={{ gap: u(6) }}>
+        <span style={{ fontSize: u(36), lineHeight: 1 }}>
+          <StrokeText stroke={u(7)}>{name}</StrokeText>
+        </span>
+        <span style={{ fontSize: `max(${u(23)}, 10px)`, lineHeight: 1.2, color: '#d8e6ff' }}>{blurb}</span>
       </div>
-      <div className="grid" style={GRID}>
-        {Object.entries(GEM_PRODUCTS).map(([sku, product]) => (
-          <Card key={sku} icon={<RewardIcon icon={product.icon} size={u(96)} />} name={product.name} blurb={product.blurb}>
-            <ChunkyButton gradient={GRADIENTS.blueButton} disabled={busy !== null} onClick={() => purchase(sku)} className="w-full" style={{ height: u(58) }}>
-              <span style={{ fontSize: u(30) }}>
-                <StrokeText stroke={u(6)}>{busy === sku ? '...' : 'Buy with Gems'}</StrokeText>
-              </span>
-            </ChunkyButton>
-          </Card>
-        ))}
-      </div>
-      {message && (
-        <p className="m-0 text-center" style={{ fontSize: u(24), marginTop: u(8) }}>
-          <StrokeText stroke={u(5)} fill="#ffd27a">
-            {message}
+      {owned ? (
+        <span className="flex items-center" style={{ gap: u(6), fontSize: u(32) }}>
+          <Icon name="check" size={u(40)} />
+          <StrokeText stroke={u(7)} fill="#a8ff5c">
+            OWNED
           </StrokeText>
-        </p>
+        </span>
+      ) : (
+        <BuyButton sku={sku} title={`Buy ${name}`} face={COLORS.green} radius={12} style={{ minWidth: u(150), height: `max(${u(76)}, 32px)`, padding: `0 ${u(18)}` }}>
+          <Price sku={sku} size={36} />
+        </BuyButton>
       )}
     </div>
   )
 }
 
-/** Free potions for watching an ad (Boxity rewarded ads), when Boxity has one to show. */
-function FreeSection() {
-  const [state, setState] = useState({})
-  if (!isRewardedAvailable()) return null
-  const watch = async (placement) => {
-    setState((s) => ({ ...s, [placement]: 'watching' }))
-    const result = await watchRewardedAd(placement)
-    setState((s) => ({ ...s, [placement]: result.ok ? 'done' : 'retry' }))
-  }
+/** One funny hat: buy it, then put it on and take it off as you like. */
+function Hat({ hat }) {
+  const owned = useGame((s) => s.profile.hats.includes(hat.id))
+  const worn = useGame((s) => s.profile.hat === hat.id)
+  const button = { className: 'w-full', radius: 12, style: { height: `max(${u(72)}, 32px)` } }
   return (
-    <div>
-      <SectionTitle>Free Rewards</SectionTitle>
-      <div className="grid" style={GRID}>
-        {Object.entries(AD_REWARDS).map(([placement, reward]) => {
-          const status = state[placement]
-          return (
-            <Card key={placement} icon={<Icon name={reward.icon} size={u(96)} />} name={reward.label} blurb="Watch a short ad to get it">
-              <ChunkyButton
-                gradient={GRADIENTS.greenButton}
-                disabled={status === 'watching'}
-                onClick={() => watch(placement)}
-                className="w-full"
-                style={{ height: u(58) }}
-              >
-                <span style={{ fontSize: u(28) }}>
-                  <StrokeText stroke={u(6)}>{status === 'watching' ? '...' : status === 'retry' ? 'Try again later' : status === 'done' ? 'Got it!' : 'Watch Ad'}</StrokeText>
-                </span>
-              </ChunkyButton>
-            </Card>
-          )
-        })}
-      </div>
+    <div className="flex flex-col items-center text-center" style={{ padding: u(12), gap: u(6), background: worn ? 'rgba(76, 163, 248, 0.45)' : 'rgba(12, 16, 34, 0.55)', border: `${u(5)} solid #1b1b1f`, borderRadius: u(14) }}>
+      <Icon name={`hat:${hat.id}`} size={u(116)} />
+      <span style={{ fontSize: u(33), lineHeight: 1 }}>
+        <StrokeText stroke={u(7)}>{hat.name}</StrokeText>
+      </span>
+      <span className="flex-1" style={{ fontSize: `max(${u(22)}, 10px)`, lineHeight: 1.15, color: '#d8e6ff' }}>{hat.line}</span>
+      {owned ? (
+        <ChunkyButton onClick={() => actions.wear(worn ? '' : hat.id)} title={`${worn ? 'Take off' : 'Wear'} ${hat.name}`} face={worn ? COLORS.grey : COLORS.blue} {...button}>
+          <span style={{ fontSize: u(32) }}>
+            <StrokeText stroke={u(7)}>{worn ? 'TAKE OFF' : 'WEAR'}</StrokeText>
+          </span>
+        </ChunkyButton>
+      ) : (
+        <BuyButton sku={`hat_${hat.id}`} title={`Buy ${hat.name}`} face={COLORS.green} {...button}>
+          <Price sku={`hat_${hat.id}`} size={34} />
+        </BuyButton>
+      )}
     </div>
   )
 }
 
-/** Everything Wins can buy besides balls, eggs and Health packs, grouped, plus Gems and free rewards. */
+function Heading({ children }) {
+  return (
+    <h2 className="m-0" style={{ fontSize: u(42), marginBottom: u(10), fontWeight: 'inherit' }}>
+      <StrokeText stroke={u(9)} gradient={GRADIENTS.gold}>
+        {children}
+      </StrokeText>
+    </h2>
+  )
+}
+
+/** Watch an ad for a few minutes of boost; only where Bloxity has ads to show. */
+function AdCard({ placement }) {
+  const { label, icon, cooldownMs } = AD_REWARDS[placement]
+  const [busy, setBusy] = useState(false)
+  const lastAt = useGame((s) => s.session.adAt?.[placement] || 0)
+  const now = useNow(1000)
+  const wait = lastAt + cooldownMs - now
+  const watch = async () => {
+    setBusy(true)
+    await watchRewardedAd(placement)
+    setBusy(false)
+  }
+  return (
+    <ChunkyButton onClick={watch} disabled={busy || wait > 0} title={label} face={COLORS.pink} style={{ padding: u(14), gap: u(14) }}>
+      <Icon name={icon} size={u(70)} />
+      <span style={{ fontSize: u(32) }}>
+        <StrokeText stroke={u(7)}>{wait > 0 ? formatClock(wait) : `FREE ${label}`}</StrokeText>
+      </span>
+    </ChunkyButton>
+  )
+}
+
+/** Everything there is to buy, by kind, and the Wins you have to spend. */
 export function StorePanel() {
   const passes = useGame((s) => s.profile.passes)
+  const bodies = useGame((s) => s.profile.bodies)
   const wins = useGame((s) => s.profile.wins)
+  const owned = ({ pass, body }) => Boolean((pass && passes[pass]) || (body && bodies.includes(body)))
   return (
-    <Panel title="STORE" width={1080}>
-      <div className="flex flex-col" style={{ gap: u(18) }}>
-        <FreeSection />
-        {SECTIONS.map((section) => (
-          <div key={section.title}>
-            <SectionTitle>{section.title}</SectionTitle>
-            <div className="grid" style={GRID}>
-              {section.items.map((id) => {
-                const product = SHOP[id]
-                const owned = product.kind === 'pass' && passes[id]
-                const icon = id === 'sphinx' ? <PetIcon id="sphinx" size={u(96)} /> : <Icon name={ICONS[id]} size={u(96)} />
-                return (
-                  <Card key={id} icon={icon} name={product.name} blurb={BLURBS[id]} faded={owned}>
-                    <ChunkyButton
-                      gradient={owned ? GRADIENTS.greyButton : GRADIENTS.greenButton}
-                      disabled={owned}
-                      onClick={() => buy(id)}
-                      className="w-full"
-                      style={{ height: u(58) }}
-                    >
-                      {owned ? (
-                        <span style={{ fontSize: u(30) }}>
-                          <StrokeText stroke={u(6)}>Owned</StrokeText>
-                        </span>
-                      ) : (
-                        <Price amount={product.price} size={32} afford={wins >= product.price} />
-                      )}
-                    </ChunkyButton>
-                  </Card>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-        <GemsSection />
+    <Panel title="Shop" icon="shop" width={1320} tint="46 40 92">
+      <div className="flex justify-end" style={{ marginTop: u(-20) }}>
+        <Wins amount={wins} size={40} />
       </div>
+      {isRewardedAvailable() && (
+        <div className="shop-grid grid" style={{ gap: u(14), marginBottom: u(12) }}>
+          {Object.keys(AD_REWARDS).map((placement) => (
+            <AdCard key={placement} placement={placement} />
+          ))}
+        </div>
+      )}
+      <section style={{ marginBottom: u(20) }}>
+        <Heading>Funny Hats</Heading>
+        <div className="hat-grid grid" style={{ gap: u(14) }}>
+          {HATS.map((hat) => (
+            <Hat key={hat.id} hat={hat} />
+          ))}
+        </div>
+      </section>
+      {SECTIONS.map(({ title, skus }) => (
+        <section key={title} style={{ marginBottom: u(20) }}>
+          <Heading>{title}</Heading>
+          <div className="shop-grid grid" style={{ gap: u(14) }}>
+            {skus.map((sku) => (
+              <Card key={sku} sku={sku} owned={owned(PRODUCTS[sku].grant)} />
+            ))}
+          </div>
+        </section>
+      ))}
     </Panel>
   )
 }

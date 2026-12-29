@@ -1,136 +1,127 @@
-import { useEffect, useMemo } from 'react'
-import {
-  BufferAttribute,
-  BufferGeometry,
-  CanvasTexture,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  MeshBasicMaterial,
-  SRGBColorSpace,
-} from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { BufferAttribute, BufferGeometry, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, SRGBColorSpace } from 'three'
 
-import { LEADERBOARDS } from '@shared/world'
+import { BOARD, LEADERBOARDS } from '@shared/world'
 
 import { useGame } from '../../store/game'
-import { useQuality } from '../../store/quality'
-import { BlockSet, disposeBlocks } from '../blocks'
-import { sharedMaterials, STYLE } from '../materials'
-import { BOARD_INFO, boardRows } from './boards'
+import { getQuality } from '../../store/quality'
+import { runtime } from '../runtime'
+import { boardRows } from './boards'
+import { BOARD_LOOKS } from './lobby'
 
-const BOARD_W = 9
-const BOARD_H = 7
-const BOARD_BOTTOM = 1.4
 const FONT = '"Fredoka One", "Arial Rounded MT Bold", sans-serif'
+/** Boards across and down the texture: a quarter of it each, one to spare. */
+const GRID = 2
+/** Out of sight from this far up the climb. */
+const HIDDEN_FROM_Z = -90
 
+const outlined = (ctx, text, x, y, size, fill) => {
+  ctx.font = `${size}px ${FONT}`
+  ctx.lineWidth = size * 0.2
+  ctx.strokeText(text, x, y)
+  ctx.fillStyle = fill
+  ctx.fillText(text, x, y)
+}
 
-function drawBoards(ctx, w, h, leaderboards, profile) {
-  const colW = w / LEADERBOARDS.length
-  ctx.clearRect(0, 0, w, h)
+/** Draws every board into its quarter of the canvas. */
+function drawBoards(canvas, leaderboards, profile) {
+  const ctx = canvas.getContext('2d')
+  const w = canvas.width / GRID
+  const h = canvas.height / GRID
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#1b1b1f'
+  ctx.textBaseline = 'middle'
   LEADERBOARDS.forEach((board, i) => {
-    const info = BOARD_INFO[board.id]
-    const x0 = i * colW
-    const pad = colW * 0.03
-    const grad = ctx.createLinearGradient(0, 0, 0, h)
-    grad.addColorStop(0, '#1d2a5c')
-    grad.addColorStop(1, '#101634')
-    ctx.fillStyle = grad
-    ctx.fillRect(x0 + pad, pad, colW - pad * 2, h - pad * 2)
+    const look = BOARD_LOOKS[board.id]
+    ctx.save()
+    ctx.translate((i % GRID) * w, Math.floor(i / GRID) * h)
+    ctx.beginPath()
+    ctx.rect(0, 0, w, h)
+    ctx.clip()
+    ctx.fillStyle = look.face
+    ctx.fillRect(0, 0, w, h)
+    // The board is taller than its quarter of the texture: drawn squashed, shown right.
+    ctx.scale(1, BOARD.w / BOARD.h)
+    const tall = (h * BOARD.h) / BOARD.w
 
-    // Title strip.
-    const titleH = h * 0.15
-    ctx.fillStyle = info.color
-    ctx.fillRect(x0 + pad, pad, colW - pad * 2, titleH)
-    ctx.font = `${titleH * 0.62}px ${FONT}`
     ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.lineJoin = 'round'
-    ctx.lineWidth = titleH * 0.12
-    ctx.strokeStyle = '#111'
-    ctx.strokeText(info.title, x0 + colW / 2, pad + titleH / 2)
-    ctx.fillStyle = '#fff'
-    ctx.fillText(info.title, x0 + colW / 2, pad + titleH / 2)
+    const title = w * 0.125
+    outlined(ctx, look.title, w / 2, title * 0.95, title, '#ffffff')
 
-    const rows = boardRows(leaderboards, profile, board.id).slice(0, 10)
-    const rowH = (h - titleH - pad * 3) / 10
-    rows.forEach((row, r) => {
-      const y = pad * 2 + titleH + r * rowH
-      if (r % 2 === 0) {
-        ctx.fillStyle = 'rgba(255,255,255,0.06)'
-        ctx.fillRect(x0 + pad, y, colW - pad * 2, rowH)
-      }
-      const cy = y + rowH / 2
-      ctx.font = `${rowH * 0.62}px ${FONT}`
+    const top = title * 1.9
+    const rowH = (tall - top - w * 0.04) / 10
+    const rows = boardRows(leaderboards, profile, board.id)
+    for (let r = 0; r < 10; r += 1) {
+      const y = top + r * rowH
+      ctx.fillStyle = r % 2 ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.2)'
+      ctx.fillRect(w * 0.04, y + rowH * 0.06, w * 0.92, rowH * 0.88)
+      const row = rows[r]
+      if (!row) continue
+      const size = rowH * 0.6
+      const mid = y + rowH / 2
       ctx.textAlign = 'left'
-      ctx.fillStyle = r === 0 ? '#ffd21f' : r === 1 ? '#d9e2ec' : r === 2 ? '#e8a066' : '#9fb2d9'
-      ctx.fillText(`#${r + 1}`, x0 + pad * 2.5, cy)
-      ctx.fillStyle = '#ffffff'
-      const name = row.name.length > 14 ? `${row.name.slice(0, 13)}…` : row.name
-      ctx.fillText(name, x0 + colW * 0.2, cy)
+      outlined(ctx, `${r + 1}`, w * 0.07, mid, size, ['#ffe53b', '#e6eef7', '#ffb27a'][r] ?? '#ffffff')
+      outlined(ctx, row.name.length > 13 ? `${row.name.slice(0, 12)}…` : row.name, w * 0.19, mid, size, '#ffffff')
       ctx.textAlign = 'right'
-      ctx.fillStyle = info.color
-      ctx.fillText(info.format(row.value), x0 + colW - pad * 2.5, cy)
-    })
+      outlined(ctx, row.text, w * 0.93, mid, size, '#fff27a')
+    }
+    ctx.restore()
   })
 }
 
 /**
- * The four leaderboards behind the egg plaza. Frames are blocks; all four faces are
- * one quad mesh on one canvas texture, redrawn when the boards update (once a minute).
+ * The words on the three leaderboards in the yard (their frames are part of the lobby's
+ * blocks): one mesh on one canvas texture, redrawn when the boards update, once a minute.
  */
 export function Leaderboards() {
   const leaderboards = useGame((s) => s.leaderboards)
-  const profile = useGame((s) => s.profile)
+  const name = useGame((s) => s.profile.name)
+  const rebirths = useGame((s) => s.profile.rebirths)
+  const wins = useGame((s) => s.profile.stats.totalWins)
   const playable = useGame((s) => s.playable)
+  const ref = useRef(null)
 
-  const assets = useMemo(() => {
-    const { maxTexture } = useQuality.getState().settings
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.min(1024, maxTexture)
-    canvas.height = Math.round(canvas.width * (BOARD_H / (BOARD_W * LEADERBOARDS.length)))
-    const texture = new CanvasTexture(canvas)
-    texture.colorSpace = SRGBColorSpace
-    texture.minFilter = LinearMipmapLinearFilter
-    texture.magFilter = LinearFilter
+  const { canvas, texture, geometry, material } = useMemo(() => {
+    const face = document.createElement('canvas')
+    face.width = face.height = Math.min(1024, getQuality().maxTexture)
+    const map = new CanvasTexture(face)
+    map.colorSpace = SRGBColorSpace
+    map.minFilter = LinearMipmapLinearFilter
+    map.magFilter = LinearFilter
+    map.anisotropy = 4
 
-    // One quad per board, each mapped to its third of the texture. Faces -Z (the plaza).
     const positions = []
     const uvs = []
     const index = []
     LEADERBOARDS.forEach((b, i) => {
-      const x0 = b.x + BOARD_W / 2
-      const x1 = b.x - BOARD_W / 2
-      const z = b.z - 0.55
-      const y0 = BOARD_BOTTOM
-      const y1 = BOARD_BOTTOM + BOARD_H
-      const u0 = i / LEADERBOARDS.length
-      const u1 = (i + 1) / LEADERBOARDS.length
-      const base = i * 4
-      positions.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z)
-      uvs.push(u0, 0, u1, 0, u1, 1, u0, 1)
-      index.push(base, base + 1, base + 2, base, base + 2, base + 3)
+      const left = b.x - (b.face * BOARD.w) / 2
+      const right = b.x + (b.face * BOARD.w) / 2
+      const z = b.z + b.face * 0.62
+      const y0 = 1.95
+      const y1 = y0 + BOARD.h
+      const u0 = (i % GRID) / GRID
+      const v1 = 1 - Math.floor(i / GRID) / GRID
+      const u1 = u0 + 1 / GRID
+      const v0 = v1 - 1 / GRID
+      positions.push(left, y0, z, right, y0, z, right, y1, z, left, y1, z)
+      uvs.push(u0, v0, u1, v0, u1, v1, u0, v1)
+      const k = i * 4
+      index.push(k, k + 1, k + 2, k, k + 2, k + 3)
     })
-    const geometry = new BufferGeometry()
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
-    geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
-    geometry.setIndex(index)
-    const material = new MeshBasicMaterial({ map: texture })
-
-    const frames = new BlockSet()
-    for (const b of LEADERBOARDS) {
-      frames.addOn(b.x, 0, b.z, BOARD_W + 0.8, BOARD_BOTTOM + BOARD_H + 0.6, 0.9, '#2f3f8a')
-      frames.addOn(b.x, BOARD_BOTTOM + BOARD_H + 0.6, b.z, BOARD_W + 1.2, 0.6, 1.1, '#ffd21f', STYLE.GLOW)
-    }
-    return { canvas, texture, geometry, material, frames: frames.build(sharedMaterials().blocks) }
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
+    g.setIndex(index)
+    return { canvas: face, texture: map, geometry: g, material: new MeshBasicMaterial({ map }) }
   }, [])
-
   useEffect(
     () => () => {
-      assets.texture.dispose()
-      assets.geometry.dispose()
-      assets.material.dispose()
-      disposeBlocks(assets.frames)
+      texture.dispose()
+      geometry.dispose()
+      material.dispose()
     },
-    [assets],
+    [texture, geometry, material],
   )
 
   useEffect(() => {
@@ -139,23 +130,19 @@ export function Leaderboards() {
     let cancelled = false
     document.fonts?.load(`32px ${FONT}`).finally(() => {
       if (cancelled) return
-      drawBoards(assets.canvas.getContext('2d'), assets.canvas.width, assets.canvas.height, leaderboards, profile)
-      assets.texture.needsUpdate = true
+      drawBoards(canvas, leaderboards, useGame.getState().profile)
+      texture.needsUpdate = true
     })
     return () => {
       cancelled = true
     }
-    // Profile changes constantly while training; offline boards only need the name
-    // and headline stats, which a rebirth or a new best will bring along.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assets, playable, leaderboards, profile.rebirths, profile.name])
+  }, [canvas, texture, playable, leaderboards, name, rebirths, wins])
 
-  return (
-    <>
-      <primitive object={assets.frames} />
-      <mesh geometry={assets.geometry} material={assets.material} />
-    </>
-  )
+  useFrame(() => {
+    if (ref.current) ref.current.visible = playable && runtime.player.position.z > HIDDEN_FROM_Z
+  })
+
+  return <mesh ref={ref} geometry={geometry} material={material} />
 }
 
 export default Leaderboards

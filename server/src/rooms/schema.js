@@ -2,7 +2,7 @@ import { schema, t } from '@colyseus/schema'
 
 /**
  * Synced state, kept deliberately small: only what other players need to draw you.
- * Everything private (inventory, items, boosts...) goes to its owner alone as
+ * Everything private (XP, passes, boosts...) goes to its owner alone as
  * 'profile' messages, never through the shared state.
  */
 export const PlayerState = schema(
@@ -13,19 +13,22 @@ export const PlayerState = schema(
     x: t.float32(),
     y: t.float32(),
     z: t.float32(),
+    /** Heading on the surface they're on, and which way that surface faces (shared/mover.js). */
     rotY: t.float32(),
-    /** 'idle' | 'walk' | 'run' (pull-ups on a bar) | 'jump' | 'pull' (stretching back on the launch posts) | 'emote:<Boxity emote id>' */
+    surf: t.uint8(),
+    /** 'idle' | 'walk' | 'run' (on a treadmill) | 'jump' | 'climb' */
     anim: t.string(),
+    /** The emote they're doing (shared/emotes.js), '' for none. */
+    emote: t.string(),
     /** What their Bloxity avatar wears, as JSON `{ equipped, proportions }` ('' = base). */
     look: t.string(),
-    tireId: t.string(),
-    /** Equipped pet species, at most 3. */
-    petIds: t.array('string'),
-    health: t.float64(),
+    /** The body worn (balance BODIES), and how many legs it has. */
+    body: t.string(),
+    legs: t.uint16(),
+    /** The funny hat worn (balance HATS), '' for none. */
+    hat: t.string(),
     wins: t.float64(),
     rebirths: t.uint16(),
-    /** The world they're in (balance WORLDS): players only see others in theirs. */
-    world: t.uint8(),
     level: t.uint16(),
   },
   'PlayerState',

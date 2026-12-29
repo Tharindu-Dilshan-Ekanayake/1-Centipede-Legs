@@ -1,131 +1,101 @@
-import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
-import { Group, Mesh } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { sectionAt } from '@shared/world'
 
 import { useGame } from '../../store/game'
 import { useQuality } from '../../store/quality'
 import { asToyInstance, BlockSet, disposeBlocks, PropBuilder } from '../blocks'
-import { glowTime } from '../glow'
-import { createToyMaterial, sharedMaterials, toyTime } from '../materials'
-import { venueOf } from '../sceneStyle'
-import { createGroundGeometry, createGroundMap } from './ground'
-import { buildEggStands } from './eggs'
-import { buildPortalFrame } from './portalFrame'
-import { createPaintedSigns } from './signs'
-import { buildRollZone } from './rollZone'
-import { buildPads, buildShop } from './structures'
-import { buildHills } from './hills'
-import { addScoreboard } from './terrain'
+import { sharedMaterials, toyTime } from '../materials'
+import { runtime, worldTime } from '../runtime'
+import { glyphsReady, textMaterial } from '../text/glyphs'
+import { TextBuilder } from '../text/TextBuilder'
+import { buildBodySigns, buildLobby } from './lobby'
+
+/** From this far up the climb the yard is below the fog: not drawn at all. */
+const LOBBY_GONE = 3
+
+const disposeText = (meshes) => {
+  for (const mesh of meshes) mesh.geometry.dispose()
+}
 
 /**
- * The static lobby: ground plane, every box (hills, trees, pull-up bars, stages) in
- * one InstancedMesh, and every non-box prop (mats, rings...) merged into one mesh, plus
- * the painted signs (one atlas, one mesh). Four draw calls for the whole environment - five
- * at Palm Beach, whose ocean is a plane of its own.
- *
- * Built for the world you're in (its venue: sceneStyle VENUES) and rebuilt, the old one
- * disposed, when you step through the portal (the screen is faded out for it). Quality only
- * decides crowd and decor density at build time and whether the result casts/receives
- * realtime shadows.
+ * The lobby: every box in one InstancedMesh (and those whose pattern moves in another),
+ * every round thing merged into one mesh, the ground, and the lettering as two on the shared
+ * glyph texture. Six draw calls in all, plus one for the signs that change as you unlock
+ * bodies.
  */
 export function World() {
   const shadows = useQuality((s) => s.settings.shadows === 'realtime')
-  const playable = useGame((s) => s.playable)
-  const world = useGame((s) => s.profile.world || 0)
-  const gl = useThree((s) => s.gl)
-  const camera = useThree((s) => s.camera)
-  const scene = useThree((s) => s.scene)
-  const [signs, setSigns] = useState([])
+  const labelDistance = useQuality((s) => s.settings.labelDistance)
+  const bodies = useGame((s) => s.profile.bodies)
+  const owned = bodies.join()
+  const groupRef = useRef(null)
+  const [lettered, setLettered] = useState(false)
 
-  // Drives every animated toy-material style (water...) and the sea.
   useFrame((state) => {
+    // The clock of every animated pattern in the game.
     toyTime.value = state.clock.elapsedTime
-    glowTime.value = state.clock.elapsedTime
+    runtime.time = worldTime()
+    if (groupRef.current) groupRef.current.visible = sectionAt(runtime.player.position.z) < LOBBY_GONE
   })
 
-  // The painted lettering waits until the game is on screen and the browser is idle
-  // (painting its atlas was ~170 ms of a slow phone's start-up), and its shader is
-  // compiled before it shows, so it can't stall a frame - as the world labels do.
   useEffect(() => {
-    if (!playable) return undefined
-    let made = []
     let cancelled = false
-    const dispose = (list) => {
-      for (const sign of list) {
-        sign.geometry.dispose()
-        sign.material.dispose()
-        sign.texture.dispose()
-      }
-    }
-    const idle = new Promise((resolve) =>
-      'requestIdleCallback' in window ? requestIdleCallback(resolve, { timeout: 1000 }) : setTimeout(resolve, 200),
-    )
-    idle
-      .then(() => (cancelled ? [] : createPaintedSigns(useQuality.getState().settings.maxTexture, world)))
-      .then(async (list) => {
-        if (cancelled) {
-          dispose(list)
-          return
-        }
-        made = list
-        const probe = new Group()
-        for (const sign of list) probe.add(new Mesh(sign.geometry, sign.material))
-        // (Not in dev: StrictMode's remount disposes materials mid-compile - ShaderWarmup.)
-        if (!import.meta.env.DEV) await gl.compileAsync(probe, camera, scene).catch(() => null)
-        if (!cancelled) setSigns(list)
-      })
+    glyphsReady().then(() => !cancelled && setLettered(true))
     return () => {
       cancelled = true
-      dispose(made)
     }
-  }, [playable, gl, camera, scene, world])
+  }, [])
+  useEffect(() => {
+    textMaterial('billboard').uniforms.uMaxDistance.value = labelDistance
+  }, [labelDistance])
 
-  const { blocks, ground, props } = useMemo(() => {
+  const { blocks, props, floor, words } = useMemo(() => {
     performance.mark('pp:world-start')
-    const { decorDensity, maxTexture } = useQuality.getState().settings
     const set = new BlockSet()
-    // Candy mesas all round the canyon (sandstone at Palm Beach), the scoreboard on the south one.
-    buildHills(set, { density: decorDensity, venue: venueOf(world) })
-    addScoreboard(set, venueOf(world))
-    const propBuilder = new PropBuilder()
-    buildPads(set, propBuilder)
-    buildShop(set, { detail: decorDensity >= 0.75, world })
-    buildRollZone(set, propBuilder, { detail: decorDensity >= 0.75, world })
-    buildPortalFrame(set)
-    buildEggStands(set)
-
-    const map = createGroundMap(maxTexture, world)
-    const groundMaterial = createToyMaterial({ instanced: false, vertexColors: false, map, studScale: 2 })
-
+    const round = new PropBuilder()
+    const text = new TextBuilder()
+    const ground = buildLobby(set, round, text)
+    const { toy } = sharedMaterials()
+    const out = { blocks: set.buildAll(), props: asToyInstance(round.build(), toy), floor: asToyInstance(ground, toy), words: text }
     performance.mark('pp:world-end')
-    return {
-      blocks: set.build(sharedMaterials().blocks),
-      props: asToyInstance(propBuilder.build(), sharedMaterials().toy),
-      ground: { geometry: createGroundGeometry(world), material: groundMaterial, map },
-    }
-  }, [world])
-
+    return out
+  }, [])
   useEffect(
     () => () => {
-      disposeBlocks(blocks)
-      props.geometry.dispose()
-      props.dispose()
-      ground.geometry.dispose()
-      ground.material.dispose()
-      ground.map.dispose()
+      blocks.forEach(disposeBlocks)
+      for (const mesh of [props, floor]) {
+        mesh.geometry.dispose()
+        mesh.dispose()
+      }
     },
-    [blocks, ground, props],
+    [blocks, props, floor],
   )
 
+  const lettering = useMemo(() => (lettered ? words.build() : []), [lettered, words])
+  useEffect(() => () => disposeText(lettering), [lettering])
+
+  const signs = useMemo(() => {
+    if (!lettered) return []
+    const text = new TextBuilder()
+    buildBodySigns(text, owned.split(','))
+    return text.build()
+  }, [lettered, owned])
+  useEffect(() => () => disposeText(signs), [signs])
+
   return (
-    <>
-      <mesh geometry={ground.geometry} material={ground.material} receiveShadow={shadows} />
-      <primitive object={blocks} castShadow={shadows} receiveShadow={shadows} />
-      <primitive object={props} castShadow={shadows} receiveShadow={shadows} />
-      {signs.map((sign) => (
-        <mesh key={sign.texture.uuid} geometry={sign.geometry} material={sign.material} position={sign.position} rotation={sign.rotation} renderOrder={1} />
+    <group ref={groupRef}>
+      {blocks.map((mesh) => (
+        <primitive key={mesh.uuid} object={mesh} castShadow={shadows} receiveShadow={shadows} />
       ))}
-    </>
+      <primitive object={props} castShadow={shadows} />
+      {/* After all that stands on it: what is hidden is never painted. */}
+      <primitive object={floor} receiveShadow={shadows} renderOrder={0.5} />
+      {[...lettering, ...signs].map((mesh) => (
+        <primitive key={mesh.uuid} object={mesh} />
+      ))}
+    </group>
   )
 }
 

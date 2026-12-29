@@ -1,8 +1,10 @@
 import { Vector3 } from 'three'
 
-import { createRideState } from '../game/roll/path'
-import { runtime } from '../game/runtime'
-import { getGame } from '../store/game'
+import { HAT_IDS } from '@shared/balance'
+import { emoteId } from '@shared/emotes'
+
+import { createCreature, creatures, setBody } from '../game/critter/creatures'
+import { TREADMILL_LAY } from '../game/runtime'
 
 /**
  * Other players, as the network last described them. Network callbacks write here;
@@ -15,52 +17,57 @@ export const remotePlayers = new Map()
 
 const MAX_SNAPSHOTS = 24
 
-/** Everyone's synced state, whichever world they're in, so a change of world can redraw them. */
-const latest = new Map()
+const listeners = new Set()
+/** Calls `fn` when someone joins, leaves or changes their outfit; returns the undo. */
+export function onRemotePlayersChange(fn) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+/** Who is here and what they wear, as a new list whenever that changes. */
+let list = []
+export const roster = () => list
+function changed() {
+  list = [...remotePlayers.values()].map((r) => ({ player: r, look: r.look, hat: r.hat, key: r.sessionId }))
+  for (const fn of listeners) fn()
+}
 
 export function upsertRemotePlayer(sessionId, state) {
-  latest.set(sessionId, state)
-  // Only players in your world are drawn: each world feels like its own place.
-  if ((state.world || 0) !== (getGame().profile.world || 0)) {
-    dropRemotePlayer(sessionId)
-    return
-  }
   let r = remotePlayers.get(sessionId)
+  let news = false
   if (!r) {
     r = {
       sessionId,
       name: '',
-      /** Their verified Boxity user id ('' for guests): matches Boxity chat to them. */
+      /** Their verified Bloxity user id ('' for guests): matches Bloxity chat to them. */
       uid: '',
       snaps: [],
       position: new Vector3(state.x, state.y, state.z),
+      /** The surface they're on and their heading along it (shared/mover.js). */
+      n: 0,
       yaw: state.rotY,
       speed: 0,
       anim: 'idle',
-      tireId: 'bicycle',
+      emote: '',
+      running: false,
+      inAir: false,
+      layOnPad: { ...TREADMILL_LAY, soft: true },
       /** Their avatar's outfit, parsed from `look`; `lookKey` is the raw string. */
       look: null,
       lookKey: '',
-      petIds: [],
-      /** Follow state per equipped pet, grown as needed and reused. */
-      pets: [],
-      walkPhase: 0,
-      /** Their launch replayed down the runway (RemotePlayers fills it in while `flying`). */
-      flight: createRideState(),
-      flying: false,
-      pulling: false,
+      /** The funny hat they wear ('' = none). */
+      hat: '',
+      creature: createCreature(),
     }
-    // Its own point: while they fly it follows them down the runway (RemotePlayers).
-    r.shadow = { position: r.position.clone(), size: 1.1, visible: true }
-    runtime.shadowCasters.add(r.shadow)
+    creatures.add(r.creature)
     remotePlayers.set(sessionId, r)
+    news = true
   }
   r.name = state.name
   r.uid = state.uid || ''
   r.anim = state.anim
-  r.tireId = state.tireId
-  r.level = state.level
-  r.rebirths = state.rebirths
+  r.emote = emoteId(state.emote)
+  r.creature.segments = Math.max(1, Math.round((state.legs || 4) / 2))
+  if (state.body && r.creature.body !== state.body) setBody(r.creature, state.body)
   if (state.look !== r.lookKey) {
     r.lookKey = state.look
     try {
@@ -68,39 +75,29 @@ export function upsertRemotePlayer(sessionId, state) {
     } catch {
       r.look = null
     }
+    news = true
   }
-  r.petIds = [...state.petIds]
-  while (r.pets.length < r.petIds.length) {
-    r.pets.push({ id: '', position: r.position.clone(), yaw: 0, hop: 0 })
+  const hat = HAT_IDS.includes(state.hat) ? state.hat : ''
+  if (hat !== r.hat) {
+    r.hat = hat
+    news = true
   }
   const last = r.snaps[r.snaps.length - 1]
-  if (!last || last.x !== state.x || last.y !== state.y || last.z !== state.z || last.r !== state.rotY) {
-    r.snaps.push({ t: performance.now(), x: state.x, y: state.y, z: state.z, r: state.rotY })
+  if (!last || last.x !== state.x || last.y !== state.y || last.z !== state.z || last.r !== state.rotY || last.n !== state.surf) {
+    r.snaps.push({ t: performance.now(), x: state.x, y: state.y, z: state.z, r: state.rotY, n: Math.min(5, state.surf || 0) })
     if (r.snaps.length > MAX_SNAPSHOTS) r.snaps.shift()
   }
-}
-
-/** You changed world: shows the players in the new one, hides the rest. */
-export function refreshRemoteWorlds() {
-  for (const [sessionId, state] of latest) upsertRemotePlayer(sessionId, state)
+  if (news) changed()
 }
 
 export function removeRemotePlayer(sessionId) {
-  latest.delete(sessionId)
-  dropRemotePlayer(sessionId)
-}
-
-function dropRemotePlayer(sessionId) {
   const r = remotePlayers.get(sessionId)
   if (!r) return
-  runtime.shadowCasters.delete(r.shadow)
-  runtime.ghostRolls.delete(sessionId)
+  creatures.delete(r.creature)
   remotePlayers.delete(sessionId)
+  changed()
 }
 
 export function clearRemotePlayers() {
   for (const id of [...remotePlayers.keys()]) removeRemotePlayer(id)
-  latest.clear()
-  runtime.remotePets.length = 0
-  runtime.ghostRolls.clear()
 }

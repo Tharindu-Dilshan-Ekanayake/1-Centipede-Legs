@@ -1,8 +1,7 @@
 /**
- * Background music, made live with WebAudio like the sound effects: a bouncy game-day
- * loop for the stadium - a stomping kick drum and handclaps, ticking hats, a bass that
- * jumps octaves, punchy brass stabs and a chant-like hook over C - Am - F - G - kept
- * quiet under the game and the crowd.
+ * Background music, made live with WebAudio like the sound effects: a bouncy toy-box
+ * loop - a stomping kick drum and handclaps, ticking hats, a bass that jumps octaves, punchy
+ * brass stabs and a sing-along hook over C - Am - F - G - kept quiet under the game.
  *
  * Notes are scheduled a little ahead on the audio clock by a timer (the usual
  * look-ahead scheduler), never from the render loop.
@@ -57,7 +56,7 @@ export function createMusic(ctx, destination, noiseBuffer) {
   let step = 0
   let nextAt = 0
   let timer = null
-  const level = { base: 0.5, ducked: 1, volume: 1 }
+  const level = { base: 0.5, volume: 1 }
 
   function note(midi, t, { type = 'sine', length = 0.3, volume = 0.05, attack = 0.01, cutoff = 0 } = {}) {
     const osc = ctx.createOscillator()
@@ -108,7 +107,7 @@ export function createMusic(ctx, destination, noiseBuffer) {
     osc.stop(t + 0.22)
   }
 
-  /** A handclap: a few bursts a hair apart, like a crowd of hands. */
+  /** A handclap: a few bursts a hair apart, like many hands. */
   function clap(t) {
     for (let i = 0; i < 3; i += 1) hiss(t + i * 0.011, { frequency: 1300 + i * 250, volume: 0.035, length: 0.05 + i * 0.02 })
   }
@@ -148,7 +147,7 @@ export function createMusic(ctx, destination, noiseBuffer) {
   }
 
   const applyLevel = (seconds) =>
-    out.gain.setTargetAtTime(level.base * level.ducked * level.volume, ctx.currentTime, seconds)
+    out.gain.setTargetAtTime(level.base * level.volume, ctx.currentTime, seconds)
 
   return {
     start() {
@@ -158,11 +157,6 @@ export function createMusic(ctx, destination, noiseBuffer) {
       schedule()
       // Fade in.
       applyLevel(1.2)
-    },
-    /** Quieter while something else should be heard (the rush of a flying ball). */
-    duck(on) {
-      level.ducked = on ? 0.45 : 1
-      applyLevel(0.4)
     },
     /** The player's music volume, 0..1 (Boxity's music_volume setting). */
     setVolume(volume) {

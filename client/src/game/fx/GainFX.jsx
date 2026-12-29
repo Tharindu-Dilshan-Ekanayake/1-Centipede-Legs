@@ -1,50 +1,35 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { Vector3 } from 'three'
 
-import { formatGain } from '@shared/format'
-
-import { sfx } from '../../audio/sfx'
-import { iconUrl } from '../../ui/icons'
 import { runtime } from '../runtime'
-import { roll } from '../roll/rollControl'
-import { drainTrainFx } from './fxQueue'
-import { spawnPopup, spawnScattered, updatePopups } from './popups'
+import { drainStepFx } from './fxQueue'
+import { spawnPopup, updatePopups } from './popups'
 
 const _at = new Vector3()
-const HEART_ICON = iconUrl('heart')
-const LEVEL_GRADIENT = 'linear-gradient(180deg, #e0faff 0%, #7fe2ff 45%, #2fa8ff 100%)'
-const ROLLING_GAIN = { iconUrl: HEART_ICON }
-
-/** One gain's popup by wherever you're watching: on a pad, walking, or your rolling tire. */
-function showGain(event) {
-  const rolling = roll.active
-  const at = rolling ? roll.position : runtime.player.position
-  const follow = rolling ? roll.position : null
-  if (rolling) {
-    // Rolling: scattered over the screen with the trophies.
-    spawnScattered(`+${formatGain(event.gain)}`, ROLLING_GAIN)
-  } else {
-    _at.set(at.x + (Math.random() - 0.5) * 3, at.y + 0.8 + Math.random() * 1.2, at.z + (Math.random() - 0.5) * 1.5)
-    spawnPopup(`+${formatGain(event.gain)}`, _at, { iconUrl: HEART_ICON })
-  }
-  sfx.gain(event.source !== 'pad')
-  if (event.leveledUp) {
-    _at.set(at.x, at.y + 2.8, at.z)
-    const text = event.maxed ? 'MAX LEVEL!' : event.levels > 1 ? `LEVEL UP! x${event.levels}` : 'LEVEL UP!'
-    spawnPopup(text, _at, { gradient: LEVEL_GRADIENT, scale: 1.5, life: 1600, follow })
-  }
+const PLAIN = { color: '#c9dcf2' }
+const BIG = { color: '#a6ff6a', scale: 1.7, life: 1600 }
+/** Under a bubble's boost the numbers take its colour. */
+const BOOSTED = {
+  green: { color: '#b6ff7a', scale: 1.15 },
+  blue: { color: '#7fd4ff', scale: 1.15 },
+  rainbow: { color: '#ffd84a', scale: 1.4 },
 }
 
-/**
- * Health-gain feedback: a "+3" heart popup by your character for every gain - a pad
- * step, walking, or the ticks while your tire rolls - and LEVEL UP! when one lands.
- * Also moves every live popup each frame.
- */
+/** Beside you as the camera sees it, a little scattered so a run of them can be read. */
+function show({ text, bubble, big }) {
+  const p = runtime.player.position
+  const { yaw } = runtime.camera
+  const side = big ? 0 : (Math.random() < 0.5 ? -1 : 1) * (1.3 + Math.random() * 0.9)
+  _at.set(p.x + Math.cos(yaw) * side, p.y + (big ? 3 : 1.1 + Math.random() * 1.1), p.z - Math.sin(yaw) * side)
+  spawnPopup(text, _at, big ? BIG : (BOOSTED[bubble] ?? PLAIN))
+}
+
+/** The numbers that float up as you train, and "+2 LEGS!". Moves every live one each frame. */
 export function GainFX() {
   const size = useThree((s) => s.size)
 
   useFrame((state) => {
-    drainTrainFx(showGain)
+    drainStepFx(show)
     updatePopups(state.camera, size.width, size.height)
   })
 

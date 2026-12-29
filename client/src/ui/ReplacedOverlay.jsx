@@ -2,7 +2,7 @@ import { playHere } from '../net/connection'
 import { useGame } from '../store/game'
 import StrokeText from './StrokeText'
 import { ChunkyButton } from './hud/parts'
-import { GRADIENTS, u } from './hud/style'
+import { COLORS, GRADIENTS, u } from './hud/style'
 
 /**
  * Shown when this window was replaced: the same account (every tab of one browser is
@@ -33,7 +33,7 @@ export function ReplacedOverlay() {
         <span style={{ fontSize: u(28), maxWidth: u(720) }}>
           <StrokeText stroke={u(6)}>You joined the lobby from another tab or window, so the game moved there.</StrokeText>
         </span>
-        <ChunkyButton gradient={GRADIENTS.greenButton} onClick={playHere} radius={20} border={5} style={{ height: u(96), padding: `0 ${u(46)}` }}>
+        <ChunkyButton face={COLORS.green} onClick={playHere} radius={20} border={5} style={{ height: u(96), padding: `0 ${u(46)}` }}>
           <span style={{ fontSize: u(46) }}>
             <StrokeText stroke={u(9)}>Play here</StrokeText>
           </span>

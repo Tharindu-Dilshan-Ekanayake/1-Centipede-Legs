@@ -1,9 +1,10 @@
-import { fireBurst } from './game/fx/fxQueue'
-import { runtime } from './game/runtime'
-import { showHit } from './game/roll/hudLink'
-import { roll } from './game/roll/rollControl'
-import { actions } from './net/actions'
-import { remotePlayers } from './net/remotePlayers'
+import { SECTIONS, STAGES } from '@shared/world'
+
+import { playEmote } from './game/emotes'
+import { goHome, placePlayer, runtime } from './game/runtime'
+import { actions, send } from './net/actions'
+import { handleServerEvent } from './net/events'
+import { remotePlayers, removeRemotePlayer, upsertRemotePlayer } from './net/remotePlayers'
 import { useGame } from './store/game'
 import { useQuality } from './store/quality'
 
@@ -14,5 +15,19 @@ import { useQuality } from './store/quality'
 export function installDebugHooks() {
   if (typeof window === 'undefined') return
   if (!new URLSearchParams(window.location.search).has('debug')) return
-  window.__pp = { runtime, useGame, useQuality, actions, remotePlayers, roll, fx: { fireBurst, showHit } }
+  window.__pp = {
+    runtime,
+    goHome,
+    placePlayer,
+    playEmote,
+    world: { SECTIONS, STAGES },
+    useGame,
+    useQuality,
+    actions,
+    send,
+    handleServerEvent,
+    remotePlayers,
+    upsertRemotePlayer,
+    removeRemotePlayer,
+  }
 }
