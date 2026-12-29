@@ -121,22 +121,12 @@ function readSaved() {
 }
 
 /**
- * Phones, small CPUs (4 cores or fewer) and little memory (4 GB or less, where the browser
- * says) start on LOW, the safe choice; anything bigger starts on MEDIUM, and the
- * performance monitor drops it to LOW by itself if FPS stays under 45 (`degrade`,
- * auto-picked levels only). A level picked in Settings is remembered on this device and
- * wins over both.
+ * Everyone starts on LOW, whatever the device. A level picked in Settings is remembered on
+ * this device and wins over it.
  */
 export const DEFAULT_LEVEL = 'LOW'
 
-function detectLevel() {
-  if (typeof navigator === 'undefined') return DEFAULT_LEVEL
-  const cores = navigator.hardwareConcurrency || 0
-  const memory = navigator.deviceMemory ?? 8
-  return isMobileDevice() || cores <= 4 || memory <= 4 ? 'LOW' : 'MEDIUM'
-}
-
-const initialLevel = readSaved() || detectLevel()
+const initialLevel = readSaved() || DEFAULT_LEVEL
 
 export const useQuality = create((set, get) => ({
   level: initialLevel,

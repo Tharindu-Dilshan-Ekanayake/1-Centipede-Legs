@@ -72,6 +72,7 @@ look finished, not like something is missing. Use the cheap techniques already h
 
 ## Rendering rules
 
+- **Everyone starts on LOW**, on strong PCs too; MEDIUM and HIGH are picked in Settings.
 - **Presets decide.** Every visual feature reads its settings from
   `client/src/store/quality.js`: `useQuality` in React, `getQuality()` in frame loops. Add a
   field to all three presets instead of checking for a device inside a component.
@@ -106,6 +107,8 @@ look finished, not like something is missing. Use the cheap techniques already h
 
 ## Loading and weak networks
 
+- **The loading screen stays until you stand in a room** (`arrived` in the store, `entered` in `App.jsx`): nobody
+  sees "Connecting…" in the lobby. The networking code is fetched meanwhile.
 - The lobby loads first. The climb (`world/Climb.jsx`) and every panel stay in their own
   chunks; the networking code loads next to the game, not in front of it.
 - Work not needed for the first frame waits until the game is playable, then runs in

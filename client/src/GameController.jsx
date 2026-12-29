@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useBloxity } from './bloxity/BloxityContext'
 import { playerIdFor } from './bloxity/identity'
 import { startGameTicker } from './game/ticker'
-import { startConnection, stopConnection } from './net/connection'
+import { prefetchNetwork, startConnection, stopConnection } from './net/connection'
 
 /** Don't hold the game hostage to a slow SDK script: play as guest after this. */
 const SDK_GRACE_MS = 4000
@@ -30,6 +30,8 @@ export function GameController() {
   }, [name])
   /** The id the current connection was opened with, to tell a sign-in from a remount. */
   const connectedAs = useRef(null)
+
+  useEffect(prefetchNetwork, [])
 
   useEffect(() => {
     const id = setTimeout(() => setGraceOver(true), SDK_GRACE_MS)

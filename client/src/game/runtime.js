@@ -30,8 +30,8 @@ export const runtime = {
     grounded: true,
     /** 'idle' | 'walk' | 'run' (on a treadmill) | 'jump' | 'climb'. */
     anim: 'idle',
-    /** Input is ignored while a moment plays (a win, an unlock). */
-    frozen: false,
+    /** Input is ignored while a moment plays (a win, an unlock), and behind the loading screen. */
+    frozen: true,
     /** On the line of a race: standing still until then (performance.now()). */
     holdUntil: 0,
     /** The treadmill you're running on, or -1; and the one you just hopped off. */
