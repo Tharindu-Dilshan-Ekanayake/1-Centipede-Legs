@@ -6,6 +6,10 @@ import { create } from 'zustand'
  *
  * LOW is the mobile / weak-PC baseline: no realtime shadows, no particles, no
  * post-processing, short view distance and textures capped at 512px.
+ *
+ * The centipedes are most of what's on screen in a full room: `ownSegments` and
+ * `otherSegments` cap how many body segments of yours and of each other player are
+ * drawn. A longer body than that still climbs and trains as its real length.
  */
 export const QUALITY_LEVELS = ['LOW', 'MEDIUM', 'HIGH']
 
@@ -13,37 +17,35 @@ export const PRESETS = {
   LOW: {
     dpr: 1,
     antialias: false,
-    /** 'blob' = fake contact shadows only; 'realtime' = shadow-mapped sun. */
+    /** 'blob' = a soft disc under every segment; 'realtime' = shadow-mapped sun. */
     shadows: 'blob',
     shadowMapSize: 0,
     particles: false,
-    speedLines: true,
-    /** Motion blur down the sides at speed (post-processing): samples a pixel, 0 = off. */
-    motionBlur: 0,
     viewDistance: 190,
-    fogNear: 60,
-    cloudCount: 8,
+    fogNear: 70,
     /** Max side of any generated texture. */
     maxTexture: 512,
+    /** Side of the texture a player's head, hair and hat are baked into. */
+    headTexture: 256,
     /**
-     * Other players are drawn this far away - the whole lobby - and the nearest
-     * `remoteAvatars` of them within `remoteAvatarDistance` as their real Boxity avatar
-     * (anyone else as the blocky figure). On every preset that's everyone in the room:
-     * players want to see each other as themselves, across the whole lobby. A Boxity
-     * avatar is ~100 triangles and one draw call plus one per worn item, so a full room
-     * of 8 typically adds 20-40 draw calls; if a weak device can't keep up, the FPS
-     * monitor lowers the resolution (RENDER_SCALES) rather than taking avatars away.
+     * How finely bodies are made (critter/bodies.js): `Detail` for yours and the `Near`
+     * closest others within `NearTo` metres of the camera, `Far` for the rest.
      */
-    remoteDrawDistance: 150,
-    remoteAvatars: 7,
-    remoteAvatarDistance: 150,
+    critterDetail: 'LOW',
+    critterFar: 'FAR',
+    critterNear: 4,
+    critterNearTo: 20,
+    ownSegments: 28,
+    otherSegments: 14,
+    /** The black line round every body. */
+    outlines: true,
+    /** Other players further than this aren't drawn. */
+    remoteDrawDistance: 130,
     remoteNameDistance: 40,
-    /** World labels fade out past this. */
+    /** Funny hats on others further than this aren't drawn. */
+    hatDistance: 35,
+    /** Floating words in the world fade out past this. */
     labelDistance: 70,
-    /** How much of the canyon's scenery to spawn (0-1). */
-    decorDensity: 0.45,
-    /** Board and egg halo size multiplier. */
-    boardGlow: 0.8,
   },
   MEDIUM: {
     dpr: 1.25,
@@ -51,19 +53,21 @@ export const PRESETS = {
     shadows: 'blob',
     shadowMapSize: 0,
     particles: true,
-    speedLines: true,
-    motionBlur: 8,
-    viewDistance: 300,
-    fogNear: 100,
-    cloudCount: 14,
+    viewDistance: 260,
+    fogNear: 110,
     maxTexture: 1024,
-    remoteDrawDistance: 150,
-    remoteAvatars: 7,
-    remoteAvatarDistance: 150,
+    headTexture: 512,
+    critterDetail: 'MEDIUM',
+    critterFar: 'LOW',
+    critterNear: 4,
+    critterNearTo: 24,
+    ownSegments: 40,
+    otherSegments: 20,
+    outlines: true,
+    remoteDrawDistance: 170,
     remoteNameDistance: 55,
+    hatDistance: 50,
     labelDistance: 110,
-    decorDensity: 0.75,
-    boardGlow: 1,
   },
   HIGH: {
     dpr: 1.5,
@@ -71,19 +75,21 @@ export const PRESETS = {
     shadows: 'realtime',
     shadowMapSize: 1024,
     particles: true,
-    speedLines: true,
-    motionBlur: 12,
-    viewDistance: 460,
-    fogNear: 140,
-    cloudCount: 18,
+    viewDistance: 360,
+    fogNear: 150,
     maxTexture: 1024,
-    remoteDrawDistance: 150,
-    remoteAvatars: 7,
-    remoteAvatarDistance: 150,
+    headTexture: 512,
+    critterDetail: 'HIGH',
+    critterFar: 'LOW',
+    critterNear: 4,
+    critterNearTo: 28,
+    ownSegments: 48,
+    otherSegments: 18,
+    outlines: true,
+    remoteDrawDistance: 220,
     remoteNameDistance: 70,
+    hatDistance: 70,
     labelDistance: 150,
-    decorDensity: 1,
-    boardGlow: 1,
   },
 }
 
@@ -115,17 +121,19 @@ function readSaved() {
 }
 
 /**
- * Phones and small CPUs (4 cores or fewer) start on LOW, the safe choice; anything bigger
- * starts on MEDIUM, and the performance monitor drops it to LOW by itself if FPS stays
- * under 45 (`degrade`, auto-picked levels only). A level picked in Settings is
- * remembered on this device and wins over both.
+ * Phones, small CPUs (4 cores or fewer) and little memory (4 GB or less, where the browser
+ * says) start on LOW, the safe choice; anything bigger starts on MEDIUM, and the
+ * performance monitor drops it to LOW by itself if FPS stays under 45 (`degrade`,
+ * auto-picked levels only). A level picked in Settings is remembered on this device and
+ * wins over both.
  */
 export const DEFAULT_LEVEL = 'LOW'
 
 function detectLevel() {
   if (typeof navigator === 'undefined') return DEFAULT_LEVEL
   const cores = navigator.hardwareConcurrency || 0
-  return isMobileDevice() || cores <= 4 ? 'LOW' : 'MEDIUM'
+  const memory = navigator.deviceMemory ?? 8
+  return isMobileDevice() || cores <= 4 || memory <= 4 ? 'LOW' : 'MEDIUM'
 }
 
 const initialLevel = readSaved() || detectLevel()
@@ -139,9 +147,9 @@ export const useQuality = create((set, get) => ({
   antialias: PRESETS[initialLevel].antialias,
   settings: PRESETS[initialLevel],
   /**
-   * Bumped when the player picks a new level by hand: the 3D view is rebuilt from
-   * scratch, so things set when it's made (antialiasing, scenery density, tire detail)
-   * take the new level at once.
+   * Bumped when the level changes, by hand or by itself: the 3D view is rebuilt from
+   * scratch, so things set when it's made (antialiasing, texture sizes, how round the
+   * bodies are) take the new level at once.
    */
   rebuild: 0,
   /** Index into RENDER_SCALES: how far resolution has been dropped to keep FPS up. */
@@ -161,7 +169,9 @@ export const useQuality = create((set, get) => ({
       level,
       manual,
       settings: PRESETS[level],
-      ...(manual && changed ? { antialias: PRESETS[level].antialias, rebuild: s.rebuild + 1 } : {}),
+      antialias: PRESETS[level].antialias,
+      renderStep: changed ? 0 : s.renderStep,
+      rebuild: changed ? s.rebuild + 1 : s.rebuild,
     }))
   },
 
@@ -171,12 +181,12 @@ export const useQuality = create((set, get) => ({
    * renders at a lower resolution instead, a step at a time.
    */
   degrade: () => {
-    const { level, manual, renderStep } = get()
+    const { level, manual, renderStep, setLevel } = get()
     const index = QUALITY_LEVELS.indexOf(level)
     if (!manual && index > 0) {
       const next = QUALITY_LEVELS[index - 1]
       console.info(`[quality] FPS under budget, dropping ${level} -> ${next}`)
-      set({ level: next, settings: PRESETS[next] })
+      setLevel(next, false)
       return
     }
     if (renderStep + 1 < RENDER_SCALES.length) {

@@ -3,11 +3,11 @@ import express from 'express'
 import { defineRoom, defineServer } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 
-import { resolveIdentity } from './bloxityApi.js'
+import { verifyGameToken } from './bloxityApi.js'
 import { bloxity } from './bloxityEnv.js'
 import { startBloxityLeaderboards } from './bloxityLeaderboards.js'
 import { closeStorage, openStorage } from './db.js'
-import { gemsWebhook, startGemsPoller } from './gems.js'
+import { startEvents } from './events.js'
 import { installRoomReporter } from './legionRoomReporter.js'
 import { startLeaderboards } from './leaderboards.js'
 import { activePlayers } from './registry.js'
@@ -41,7 +41,7 @@ function routes(app) {
 
   app.get('/api/health', (_req, res) => {
     // `game` lets a development client tell this server from another project's.
-    res.json({ ok: true, game: '1-arm-length', players: activePlayers.size })
+    res.json({ ok: true, game: 'centipede-legs', players: activePlayers.size })
   })
 
   /**
@@ -53,19 +53,13 @@ function routes(app) {
     const token = req.body?.token
     if (typeof token !== 'string' || !token) return res.status(401).json({ error: 'Missing token' })
     try {
-      const identity = await resolveIdentity({ token, playerId: 'unverified' })
-      if (!identity.verified) return res.status(503).json({ error: 'Boxity unavailable' })
-      res.json({ accessToken: token, user: { legionId: identity.playerId } })
+      const answer = await verifyGameToken(token)
+      if (!answer) return res.status(401).json({ error: 'Invalid token' })
+      res.json({ accessToken: token, user: { legionId: String(answer.user._id) } })
     } catch {
-      res.status(401).json({ error: 'Invalid token' })
+      res.status(503).json({ error: 'Boxity unavailable' })
     }
   })
-
-  /**
-   * Boxity Gems purchases (server to server): recorded here, applied by the pod the
-   * buyer plays on. See gems.js.
-   */
-  app.post('/api/gems/webhook', gemsWebhook)
 }
 
 await openStorage()
@@ -89,8 +83,9 @@ server.onShutdown(() => {
 })
 
 await server.listen(PORT)
-// After listen: Boxity's "Open Rooms" list, fed from this pod (legionRoomReporter.js).
-stopTimers.push(startLeaderboards(), startBloxityLeaderboards(), startGemsPoller(), installRoomReporter())
+// After listen: Boxity's "Open Rooms" list, fed from this pod (legionRoomReporter.js), and
+// its events (events.js).
+stopTimers.push(startLeaderboards(), startBloxityLeaderboards(), installRoomReporter(), startEvents())
 console.log(
   `[server] listening on port ${PORT} (Boxity ${bloxity.env}, ${bloxity.apiUrl})` +
     `${process.env.POD_NAME ? ` (${process.env.POD_NAME}, ${process.env.BLOXITY_CHANNEL})` : ''}`,

@@ -2,16 +2,13 @@ import { TextureLoader } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 
-import { configureAvatarTexture } from '../game/avatarRig'
+import { configureAvatarTexture } from '../game/critter/avatarRig'
 
 /**
  * Imperative loaders for the equipped-cosmetic assets.
  *
- * Why not drei's `useGLTF` / `useLoader` for these: the set of equipped slots is
- * dynamic (0-8 parts, changing at runtime via `onAvatarChanged`), and React hooks
- * cannot be called conditionally or in a variable-length loop. The base `player.glb`
- * is a fixed URL and *is* loaded with `useGLTF` in PlayerAvatar; everything dynamic
- * goes through here.
+ * Plain promises, not hooks: which slots are worn changes from player to player and while
+ * the game runs (critter/heads.js awaits them).
  *
  * Every loader resolves to `null` instead of throwing on failure - a 404 on an
  * unequipped or delisted asset must degrade to the base mesh, never break the scene.
@@ -30,6 +27,8 @@ function cached(url, produce) {
       url,
       produce().catch((err) => {
         console.warn(`[bloxity] avatar asset unavailable, using base mesh: ${url}`, err)
+        // Asked for again (another outfit, another player), it gets another try.
+        cache.delete(url)
         return null
       }),
     )

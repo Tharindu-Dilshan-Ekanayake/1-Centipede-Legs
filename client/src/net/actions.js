@@ -17,40 +17,25 @@ export function send(type, payload) {
 }
 
 export const actions = {
-  /**
-   * Launches you; only counts on the LAUNCH PAD (the LET GO! button sends it).
-   * `accuracy` (0-1) is the stretch meter when you let go; leave it out for Auto Launch.
-   */
-  roll: (accuracy) => send('roll', Number.isFinite(accuracy) ? { accuracy } : undefined),
-  enterPad: (pad) => send('enterPad', { pad }),
-  leavePad: () => send('leavePad'),
+  /** Got on treadmill `index`; hopped off it. */
+  run: (index) => send('run', { index }),
+  hop: () => send('hop'),
+  /** Pops the treadmill bubble `id`. */
+  pop: (id) => send('pop', { id }),
+  /** Unlocks (with Wins, at its stand) or puts on body `id`. */
+  unlock: (id) => send('unlock', { id }),
+  equip: (id) => send('equip', { id }),
+  /** Puts on hat `id`; '' takes it off. */
+  wear: (id) => send('wear', { id }),
+  /** Buys `sku` (balance.js PRODUCTS) with Wins. */
+  buy: (sku) => send('buy', { sku }),
   rebirth: () => send('rebirth'),
-  skipRebirth: () => send('skipRebirth'),
-  buyTire: (id) => send('buyTire', { id }),
-  equipTire: (id) => send('equipTire', { id }),
-  /** Buys Health pack `index` (0-2) from the bar under the level. */
-  buyPack: (index) => send('buyPack', { index }),
-  hatch: (eggId, count = 1) => send('hatch', { eggId, count }),
-  openEggItem: (itemId) => send('openEggItem', { itemId }),
-  equipPet: (uid) => send('equipPet', { uid }),
-  unequipPet: (uid) => send('unequipPet', { uid }),
-  equipBestPets: () => send('equipBest'),
-  deletePet: (uid) => send('deletePet', { uid }),
-  usePotion: (itemId) => send('usePotion', { itemId }),
-  claimDaily: (day) => send('claimDaily', { day }),
+  claimDaily: () => send('claimDaily'),
   claimPlaytime: (index) => send('claimPlaytime', { index }),
-  claimFreeReward: () => send('claimFreeReward'),
-  /** Claims today's finished quest `index` (0-2), or the bonus chest once all three are. */
+  /** Collects today's quest `index`, or the bonus after the last. */
   claimQuest: (index) => send('claimQuest', { index }),
-  claimQuestBonus: () => send('claimQuestBonus'),
-  setSetting: (key, value) => send('setting', { key, value }),
-  portal: () => send('portal'),
-  /** Picks up Palm Beach's Secret Star (the authority checks you're at it). */
-  findStar: () => send('findStar'),
-  /** Buys a shop item with Wins; see shop.js. */
-  purchase: (productId) => send('purchase', { productId }),
-  /** A rewarded ad Boxity says was watched; the server verifies the token. */
+  /** Calls a race, or joins the one somebody called. */
+  race: () => send('race'),
+  /** A rewarded ad Bloxity says was watched; the server verifies the token. */
   adReward: (placement, rewardToken) => send('adReward', { placement, rewardToken }),
-  /** Asks the server to apply any Gems purchases Boxity has confirmed. */
-  gemsCheck: () => send('gemsCheck'),
 }

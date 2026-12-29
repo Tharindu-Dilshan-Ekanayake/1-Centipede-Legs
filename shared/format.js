@@ -23,22 +23,14 @@ export function formatNumber(value) {
   return `${negative ? '-' : ''}${text}${UNITS[unit]}`
 }
 
-/** A gain as the popups show it: "+1.8" for small ones, then like formatNumber. */
-export function formatGain(value) {
-  if (value < 10) return String(Math.round(value * 10) / 10)
-  return formatNumber(value)
+/** A whole number in full with thousands separators: 2,014. Short form from a million up. */
+export function formatFull(value) {
+  const n = Math.max(0, Math.floor(value))
+  if (n >= 1e6) return formatNumber(n)
+  return n >= 1000 ? `${Math.floor(n / 1000)},${String(n % 1000).padStart(3, '0')}` : String(n)
 }
 
-/** Metres flown: "1,050 m" in full up to a million, then like formatNumber. */
-export function formatDistance(meters) {
-  const m = Math.max(0, Math.floor(meters))
-  if (m >= 1e6) return `${formatNumber(m)} m`
-  let s = String(m)
-  for (let i = s.length - 3; i > 0; i -= 3) s = `${s.slice(0, i)},${s.slice(i)}`
-  return `${s} m`
-}
-
-/** Multiplier display: x1, x1.65, x2.5, x12, x1.2K. */
+/** Multiplier display: x1, x1.5, x12, x1.2K. */
 export function formatMultiplier(value) {
   if (value < 10) return `x${Math.round(value * 100) / 100}`
   return `x${formatNumber(Math.round(value))}`
@@ -53,6 +45,9 @@ export function formatClock(ms) {
   const pad = (v) => String(v).padStart(2, '0')
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
 }
+
+/** A place in a race, up to 20TH. */
+export const nth = (n) => `${n}${['ST', 'ND', 'RD'][n - 1] ?? 'TH'}`
 
 /** Short duration: 5m, 1h 30m, 45s. */
 export function formatDuration(ms) {

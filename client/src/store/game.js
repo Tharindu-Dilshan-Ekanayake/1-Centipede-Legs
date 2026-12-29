@@ -1,18 +1,21 @@
 import { create } from 'zustand'
 
-import { SPHINX_STOCK_DEFAULT } from '@shared/balance'
-import { createProfile, createSession } from '@shared/logic'
+import { TUTORIAL } from '@shared/balance'
+import { knobValues } from '@shared/knobs'
+import { createProfile, createSession, guideDone } from '@shared/logic'
 
 /**
  * Everything the UI renders from. Written by the network layer (profile, events) and
- * the 10 Hz game ticker (zones, timers) - never from a frame loop.
+ * the 10 Hz game ticker (where you are, your Grip) - never from a frame loop.
  *
- * Components must select narrowly (`useGame((s) => s.profile.wins)`), so a Health tick
- * re-renders the Health label and nothing else.
+ * Components must select narrowly (`useGame((s) => s.profile.wins)`), so a step's XP
+ * re-renders the level bar and nothing else.
  */
 
+/** Players in one room (server/src/rooms/GameRoom.js MAX_CLIENTS). */
+export const MAX_PLAYERS = 10
 
-export const useGame = create((set, get) => ({
+export const useGame = create((set) => ({
   /** Authoritative copy of the player's save, as last sent by the server. */
   profile: createProfile('local', 'Player'),
   /** Per-connection state: session start, claimed playtime rewards. */
@@ -23,76 +26,98 @@ export const useGame = create((set, get) => ({
   playable: false,
 
   net: {
-    /** 'connecting' | 'online' | 'offline' */
+    /** 'connecting' | 'online' | 'offline' | 'replaced' */
     mode: 'connecting',
     lobbyId: null,
     /** Short code friends join with, for private lobbies. */
     code: null,
     isPrivate: false,
     players: 1,
-    maxPlayers: 8,
+    maxPlayers: MAX_PLAYERS,
     message: null,
   },
-  sphinxStock: SPHINX_STOCK_DEFAULT,
   leaderboards: null,
+  /** What a Boxity event may change (shared/knobs.js), as it is now. */
+  knobs: knobValues(),
 
-  /** Where the player is standing, from the ticker. */
-  zone: { pad: -1, padNear: -1, rollZone: false, atPosts: false, stand: -1, egg: null, portal: null, freeReward: false, sphinx: false },
+  /**
+   * Where you are: section of the climb (-1 lobby), body stand, treadmill run on / stood at.
+   */
+  zone: { section: -1, stand: -1, pad: -1, padNear: -1 },
+  /** Which treadmills you may use. */
+  openPads: [true],
+  /** Grip left, or -1 while there's nothing to show. */
+  grip: -1,
 
-  /** Which modal panel is open: 'rebirth' | 'daily' | 'pets' | 'items' | 'store' | ... */
+  /** Which modal panel is open: 'rebirth' | 'daily' | 'gifts' | 'store' | ... */
   panel: null,
-  /** Extra data for the open panel (e.g. which egg the hatch panel is for). */
-  panelData: null,
+  /** What your legs trained while you were gone: { ms, xp, from, to }. */
+  away: null,
 
-  /** A roll in progress: { distance, wins, prize, blocked, duration, best }. */
-  roll: null,
-  /** Wins earned by the current roll, held back from the HUD until the tire stops. */
-  pendingWins: 0,
-  /** "+N Wins!" result once the tire has stopped. */
-  rollResult: null,
-  /** A short celebration banner: { text, id } (new zone, ad reward, Gems purchase). */
+  /** The Wins just brought home: { stage, wins, total, id }. */
+  win: null,
+  /** A body just unlocked, shown off full screen: { id }. */
+  unlocked: null,
+  /** The rebirth just made: { rebirths, multiplier, treadmill }. */
+  reborn: null,
+  /** The last level-up: { from, to, id }. */
+  levelUp: null,
+  /** SLIPPED! and the like: { title, text, id }. */
+  notice: null,
+  /** The treadmill bubble to pop: { id, kind }, and how many got away. */
+  bubble: null,
+  missed: 0,
+  /** A popped bubble's boost: { kind, until }. */
+  boost: null,
+  /**
+   * The room's race, as the server last told it (shared/race.js), or null: with `mine`, your
+   * own line in it; `running`, whether you're still at it; `since` and `until`, on this clock.
+   */
+  race: null,
+  /** Who's ahead of you, plus one. */
+  racePlace: 1,
+  /** A short celebration banner: { text, id }. */
   toast: null,
-  /** Active hatch animation: { eggId, pets }. */
-  hatch: null,
-  /** Keep hatching the egg you're standing at (the T button). Client-side only. */
-  autoHatch: false,
-
 
   // --- Actions -----------------------------------------------------------------
 
-  setProfile: (profile, session) =>
-    set((s) => ({ profile, session: session || s.session, profileLoaded: true })),
+  setProfile: (profile, session) => set((s) => ({ profile, session: session || s.session, profileLoaded: true })),
   patchProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
   setNet: (patch) => set((s) => ({ net: { ...s.net, ...patch } })),
+  setKnobs: (knobs) => set({ knobs }),
   setZone: (zone) => set({ zone }),
+  setOpenPads: (openPads) => set({ openPads }),
+  setGrip: (grip) => set({ grip }),
   setPlayable: () => set({ playable: true }),
-  setSphinxStock: (sphinxStock) => set({ sphinxStock }),
   setLeaderboards: (leaderboards) => set({ leaderboards }),
 
-  openPanel: (panel, panelData = null) => set({ panel, panelData }),
-  closePanel: () => set({ panel: null, panelData: null }),
-  togglePanel: (panel) => set((s) => (s.panel === panel ? { panel: null, panelData: null } : { panel, panelData: null })),
+  openPanel: (panel) => set({ panel }),
+  closePanel: () => set({ panel: null }),
+  togglePanel: (panel) => set((s) => ({ panel: s.panel === panel ? null : panel })),
 
-  /** kind: 'info' | 'error' | 'success' | 'badge' */
-
-  // A lucky gift's Wins wait for the landing too.
-  startRoll: (roll) => set({ roll, pendingWins: roll.wins + roll.prize + (roll.giftWins || 0) }),
-  endRoll: () => {
-    const { roll } = get()
-    set({
-      roll: null,
-      pendingWins: 0,
-      rollResult: roll
-        ? { wins: roll.wins, prize: roll.prize, distance: roll.distance, blocked: roll.blocked, best: roll.best, id: Date.now() }
-        : null,
-    })
-  },
-  clearRollResult: () => set({ rollResult: null }),
+  setAway: (away) => set({ away, panel: 'away' }),
+  setWin: (win) => set({ win }),
+  setUnlocked: (unlocked) => set({ unlocked }),
+  setReborn: (reborn) => set({ reborn }),
+  showLevelUp: (from, to) => set({ levelUp: { from, to, id: Date.now() } }),
+  clearLevelUp: () => set({ levelUp: null }),
+  showNotice: (notice) => set({ notice: { ...notice, id: Date.now() } }),
+  clearNotice: () => set({ notice: null }),
+  setBubble: (bubble) => set({ bubble }),
+  setMissed: (missed) => set({ missed, bubble: null }),
+  setBoost: (boost) => set({ boost, bubble: null }),
+  setRace: (race) => set({ race }),
+  setRacePlace: (racePlace) => set({ racePlace }),
   showToast: (text) => set({ toast: { text, id: Date.now() } }),
-
-  setHatch: (hatch) => set({ hatch }),
-  setAutoHatch: (autoHatch) => set({ autoHatch }),
+  clearToast: () => set({ toast: null }),
 }))
 
 /** Non-reactive snapshot for timers and non-React code. */
 export const getGame = () => useGame.getState()
+
+/**
+ * The guide's step for a new player, or null: when it's over, and until the save has
+ * arrived - somebody who has played before mustn't be greeted as if they were new.
+ */
+export const guideStep = (s) => (s.profileLoaded && TUTORIAL[s.profile.tutorialStep]) || null
+export const guideOver = (s) => guideDone(s.profile)

@@ -1,9 +1,10 @@
 import { setAdBreakMuted, setMasterVolume, setMusicVolume } from '../audio/sfx'
-import { respawn, runtime } from '../game/runtime'
+import { stopEmote } from '../game/emotes'
+import { goHome, runtime } from '../game/runtime'
 import { getGame, useGame } from '../store/game'
 import { QUALITY_LEVELS, useQuality } from '../store/quality'
 import { handleChatMessage } from './chat'
-import { loadEmotes, playLocalEmote, stopLocalEmote } from './emotes'
+import { loadEmotes, playBoxityEmote } from './emotes'
 import { safeCall, toUnsubscribe } from './sdk'
 import { hideScreen, setScreen } from './services'
 import { getBloxityState, useBloxityStore } from './store'
@@ -22,12 +23,14 @@ import { getBloxityState, useBloxityStore } from './store'
 export const LEADERBOARDS = [
   { id: 'rebirths', label: 'Rebirths', order: 'desc', mode: 'best', format: 'number', reset: 'none' },
   { id: 'wins', label: 'Total Wins', order: 'desc', mode: 'best', format: 'compact', reset: 'none' },
-  { id: 'distance', label: 'Longest Flight (m)', order: 'desc', mode: 'best', format: 'compact', reset: 'none' },
   { id: 'playtime', label: 'Minutes Played', order: 'desc', mode: 'best', format: 'number', reset: 'none' },
 ]
 
 /** Once per page, right after `Legion.SDK.init()`. */
 export function setupOnce(sdk) {
+  // Every screen there is, first of all. No banners on any of them: `show` has to say so, or
+  // Boxity puts them around the panels.
+  safeCall(sdk.ads?.declareScreens?.bind(sdk.ads), { gameplay: { show: false }, panel: { show: false } })
   // Boxity draws the emote picker once a game says it can play emotes.
   safeCall(sdk.game?.registerFeature?.bind(sdk.game), 'emotes')
   safeCall(sdk.leaderboard?.define?.bind(sdk.leaderboard), LEADERBOARDS)
@@ -135,14 +138,14 @@ function installSettings(sdk) {
 function onPlayerEvent(event, data) {
   switch (event) {
     case 'respawn_request':
-      // Not while your tire is rolling: you're frozen at the Roll Zone until it stops.
-      if (runtime.player.frozen) return
-      stopLocalEmote()
-      respawn()
-      runtime.camera.snap = true
+      // Not while a win plays: it takes you home by itself.
+      if (!runtime.player.frozen) goHome()
       return
     case 'play_emote':
-      playLocalEmote(typeof data === 'string' ? data : data?.id ?? data?.emoteId)
+      playBoxityEmote(data)
+      return
+    case 'stop_emote':
+      stopEmote()
       return
     default:
       // 'chat_message_sent', 'pointer_lock_changed' and anything newer: nothing to do
@@ -177,6 +180,9 @@ function installLifecycle(sdk) {
     if (gameplayStarted) return
     gameplayStarted = true
     safeCall(game?.gameplayStart?.bind(game))
+    // Not needed to play, so in the first quiet moment after it.
+    if ('requestIdleCallback' in window) requestIdleCallback(loadEmotes, { timeout: 5000 })
+    else setTimeout(loadEmotes, 2000)
   }
   /** Screen ads: 'panel' while a modal panel is open, 'gameplay' otherwise. */
   const sync = (state) => {
@@ -217,7 +223,6 @@ function boardScores(profile) {
   return {
     rebirths: Math.floor(Number(profile?.rebirths) || 0),
     wins: Math.floor(Number(stats.totalWins) || 0),
-    distance: Math.floor(Number(stats.bestDistance) || 0),
     playtime: Math.floor((Number(stats.playtime) || 0) / 60),
   }
 }
@@ -225,7 +230,7 @@ function boardScores(profile) {
 /**
  * Online, the game server submits leaderboard scores. Offline (no server, see
  * net/localServer.js) nobody would, so the browser does: after profile changes (each
- * roll, rebirth...), throttled, and only scores higher than the last sent ("best" mode
+ * win, rebirth...), throttled, and only scores higher than the last sent ("best" mode
  * boards keep the best anyway). Signed-in players only: a guest has no board entry.
  */
 function installOfflineLeaderboards(sdk) {
@@ -296,7 +301,6 @@ export function installIntegration(sdk) {
   guard('chat', () => subscribe(sdk.chat, 'onMessage', (m) => handleChatMessage(sdk, m)))
   guard('lifecycle', () => installLifecycle(sdk))
   guard('leaderboards', () => installOfflineLeaderboards(sdk))
-  loadEmotes()
 
   return () => teardown.forEach((fn) => safeCall(fn))
 }

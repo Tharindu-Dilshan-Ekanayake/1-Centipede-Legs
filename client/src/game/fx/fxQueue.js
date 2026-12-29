@@ -5,15 +5,21 @@
  */
 
 const MAX_QUEUED = 12
-const trainQueue = []
+const steps = []
 
-export function queueTrainFx(event) {
-  trainQueue.push(event)
-  if (trainQueue.length > MAX_QUEUED) trainQueue.shift()
+/**
+ * XP from a step, or anything else to float up beside you.
+ *
+ * @param {{ text: string, bubble?: string, big?: boolean }} step `bubble` the boost it
+ *   was made under, `big` for news like +2 LEGS!
+ */
+export function queueStepFx(step) {
+  steps.push(step)
+  if (steps.length > MAX_QUEUED) steps.shift()
 }
 
-export function drainTrainFx(handle) {
-  while (trainQueue.length) handle(trainQueue.shift())
+export function drainStepFx(handle) {
+  while (steps.length) handle(steps.shift())
 }
 
 const MAX_BURSTS = 8
@@ -24,7 +30,7 @@ const bursts = []
  * without particles.
  *
  * @param {{ x: number, y: number, z: number, count?: number, speed?: number,
- *           palette?: 'confetti' | 'gold' | 'power' | 'wood' }} burst
+ *           palette?: 'confetti' | 'gold' | 'power' }} burst
  */
 export function burst({ x, y, z, count = 30, speed = 7, palette = 'confetti' }) {
   bursts.push({ x, y, z, count, speed, palette })
@@ -33,23 +39,4 @@ export function burst({ x, y, z, count = 30, speed = 7, palette = 'confetti' }) 
 
 export function drainBursts(handle) {
   while (bursts.length) handle(bursts.shift())
-}
-
-/** A PERFECT hit's fire waiting to be started by FireBurst.jsx, or null. */
-let pendingFire = null
-
-/**
- * Starts a burst at (x, y, z): off the boot as it meets the ball - `kind` 'perfect' (a
- * column of fire), 'great' (an electric-blue blast) or 'good' (a spray of sparkles) - or
- * 'dust' billowing up, or 'turf': the small puff of grass dust where the ball lands.
- */
-export function fireBurst(x, y, z, kind = 'perfect') {
-  pendingFire = { x, y, z, kind }
-}
-
-/** The fire burst queued since last asked, or null; FireBurst.jsx calls this every frame. */
-export function takeFireBurst() {
-  const fire = pendingFire
-  pendingFire = null
-  return fire
 }

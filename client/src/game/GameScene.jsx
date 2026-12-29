@@ -3,36 +3,28 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WebGLRenderer } from 'three'
 
+import { prepareAudio } from '../audio/sfx'
 import { useBloxity } from '../bloxity/BloxityContext'
 import { useBloxityStore } from '../bloxity/store'
-import { useGame } from '../store/game'
 import { RENDER_SCALES, useQuality } from '../store/quality'
 import ErrorBoundary from '../ui/ErrorBoundary'
-import BlobShadows from './BlobShadows'
+import Critters from './critter/Critters'
+import Showcase from './critter/Showcase'
 import FollowCamera from './FollowCamera'
 import GainFX from './fx/GainFX'
-import WorldLabels from './labels/WorldLabels'
-import { prepareAudio } from '../audio/sfx'
-import { queueAllPetIcons } from './pets/petIcons'
-import Pets, { RewardCrab, SphinxShowcase } from './pets/Pets'
-import RemoteAvatars from './remote/RemoteAvatars'
-import RemotePlayers from './remote/RemotePlayers'
 import Particles from './fx/Particles'
-import Leaderboards from './world/Leaderboards'
-import TireShop from './world/TireShop'
-import EggDisplays from './world/EggDisplays'
-import Portal from './world/Portal'
-import SecretStar from './world/SecretStar'
-import TutorialArrows from './world/TutorialArrows'
 import Lighting from './Lighting'
 import PerfProbe from './PerfProbe'
 import Player from './Player'
+import RemotePlayers from './remote/RemotePlayers'
+import { Haze } from './Haze'
+import { SKY } from './sceneStyle'
 import ShaderWarmup from './ShaderWarmup'
-import { FOG, SKY } from './sceneStyle'
 import Sky from './Sky'
+import { disposeGlyphs } from './text/glyphs'
+import Leaderboards from './world/Leaderboards'
+import TutorialArrows from './world/TutorialArrows'
 import World from './world/World'
-import LaunchReach from './world/LaunchReach'
-import { showLobbySky } from './worldLook'
 
 // r3f-perf is a dev-only overlay (?perf in the URL). The DEV check is static, so the
 // import and the package are dropped from production builds entirely.
@@ -41,9 +33,9 @@ const DevPerf = import.meta.env.DEV
   : null
 const showDevPerf = import.meta.env.DEV && new URLSearchParams(window.location.search).has('perf')
 
-// The runway is its own chunk, fetched once the lobby is on screen so it never delays
-// time-to-playable.
-const Roll = lazy(() => import('./roll/Roll'))
+// The climb is its own chunk, fetched once the lobby is on screen so it never delays
+// time-to-playable; it builds only the few stages round you (Climb.jsx).
+const Climb = lazy(() => import('./world/Climb'))
 
 /**
  * Fires `onFirstFrame` after the renderer has actually drawn once.
@@ -61,18 +53,6 @@ function FirstFrameSignal({ onFirstFrame }) {
   return null
 }
 
-/**
- * The world you're in: its lobby sky (and fog) now, and a track rebuilt with its stages
- * (Roll is keyed on it).
- */
-function WorldSky({ world }) {
-  const scene = useThree((s) => s.scene)
-  useEffect(() => {
-    showLobbySky(scene.fog)
-  }, [world, scene])
-  return null
-}
-
 /** Keeps the camera's far plane in step with the preset's view distance. */
 function ViewDistance({ far }) {
   const get = useThree((s) => s.get)
@@ -86,27 +66,21 @@ function ViewDistance({ far }) {
 
 /**
  * The camera's vertical field of view for a screen `aspect` wide: 60 degrees on a
- * landscape screen; wider on one held upright, so the runway, the pull-up bars and the arms
- * still fit across a phone in portrait instead of being cropped to a narrow slit.
+ * landscape screen; wider on one held upright, so your whole body and the wall ahead still
+ * fit across a phone in portrait instead of being cropped to a narrow slit.
  */
 const fovForAspect = (aspect) => (aspect >= 1 ? 60 : Math.min(84, 60 / Math.sqrt(Math.max(0.3, aspect))))
 
-/**
- * Keeps the field of view right for the screen's shape as the phone turns. Left alone
- * while you fly (Roll.jsx animates the lens then, from this as its base), and put
- * right again once the launch is over.
- */
+/** Keeps the field of view right for the screen's shape as the phone turns. */
 function AspectFov() {
   const get = useThree((s) => s.get)
   const width = useThree((s) => s.size.width)
   const height = useThree((s) => s.size.height)
-  const rolling = useGame((s) => Boolean(s.roll))
   useEffect(() => {
-    if (rolling) return
     const { camera } = get()
     camera.fov = fovForAspect(width / Math.max(1, height))
     camera.updateProjectionMatrix()
-  }, [get, width, height, rolling])
+  }, [get, width, height])
   return null
 }
 
@@ -121,14 +95,13 @@ export function GameScene({ onReady }) {
   const { game } = useBloxity()
   const settings = useQuality((s) => s.settings)
   const antialias = useQuality((s) => s.antialias)
-  // A level picked in Settings rebuilds the whole 3D view with it.
+  // A new graphics level rebuilds the whole 3D view with it.
   const rebuild = useQuality((s) => s.rebuild)
   const degrade = useQuality((s) => s.degrade)
   const recover = useQuality((s) => s.recover)
   const renderScale = useQuality((s) => RENDER_SCALES[s.renderStep])
   // Boxity ad break: nothing renders until it's over.
   const adBreak = useBloxityStore((s) => s.adBreak)
-  const world = useGame((s) => s.profile.world)
 
   const [warmedUp, setWarmedUp] = useState(false)
   const [firstFrame, setFirstFrame] = useState(false)
@@ -159,12 +132,8 @@ export function GameScene({ onReady }) {
     performance.mark('pp:ready')
     game.loadingEnd()
     onReady?.()
-    // Nothing on screen needs these yet, so they wait until the game is up: the pet
-    // portraits (made one a frame, read back asynchronously) and, at the first idle
-    // moment, the audio engine - built on the first tap instead it froze that tap, and a
-    // tap that beats it there still builds it (sfx.unlock). Before, both ran behind the
-    // loading screen: ~0.9 s of a slow phone's start-up.
-    queueAllPetIcons()
+    // Not needed yet, so it waits for the first idle moment: the audio engine. Built on
+    // the first tap instead it froze that tap (a tap that beats it there still builds it).
     if ('requestIdleCallback' in window) requestIdleCallback(prepareAudio, { timeout: 1500 })
     else setTimeout(prepareAudio, 200)
   }, [warmedUp, firstFrame, game, onReady])
@@ -210,6 +179,8 @@ export function GameScene({ onReady }) {
   const createRenderer = useMemo(
     () => (defaults) => {
       performance.mark('pp:gl-start')
+      // The letters' texture belongs to the last view, at the last level's size.
+      disposeGlyphs()
       const renderer = new WebGLRenderer({
         ...defaults,
         alpha: false,
@@ -238,7 +209,7 @@ export function GameScene({ onReady }) {
         camera={{ position: [0, 6, 26], fov: 60, near: 0.5, far: settings.viewDistance }}
         onCreated={handleCreated}
       >
-        <fog attach="fog" args={[FOG.color, settings.fogNear, settings.viewDistance * 0.95]} />
+        <Haze />
         <ViewDistance far={settings.viewDistance} />
         <AspectFov />
         {/* Under 45 FPS: shed load (quality.degrade). Back over 58 with room to spare:
@@ -247,33 +218,25 @@ export function GameScene({ onReady }) {
         <PerformanceMonitor bounds={() => [45, 58]} flipflops={4} onDecline={handleDecline} onIncline={handleIncline} />
 
         <Sky />
-        <WorldSky world={world} />
         <Lighting />
         <World />
-        <LaunchReach />
-        <WorldLabels />
-        <TireShop />
-        <EggDisplays />
-        <SecretStar />
-        <Portal />
+        {warmedUp && firstFrame && (
+          <ErrorBoundary fallback={null}>
+            <Suspense fallback={null}>
+              <Climb />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         <Leaderboards />
         <TutorialArrows />
         <Particles />
-        <SphinxShowcase />
-        <RewardCrab />
-        <Pets />
+        {/* Frame order: everyone moves, their bodies are laid out, the camera follows. */}
         <RemotePlayers />
-        <RemoteAvatars />
         <Player />
-        <BlobShadows />
-        <GainFX />
-        {warmedUp && firstFrame && (
-          <Suspense fallback={null}>
-            <Roll key={world} />
-          </Suspense>
-        )}
-
+        <Critters />
         <FollowCamera />
+        <GainFX />
+        <Showcase />
         <ShaderWarmup onDone={handleWarmedUp} />
         {warmedUp && <FirstFrameSignal onFirstFrame={handleFirstFrame} />}
         <PerfProbe />

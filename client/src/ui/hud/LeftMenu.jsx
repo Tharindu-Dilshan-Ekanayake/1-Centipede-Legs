@@ -1,70 +1,99 @@
-import { MAX_EQUIPPED_PETS } from '@shared/balance'
-import { questsReady } from '@shared/engage'
-import { rebirthProgress } from '@shared/logic'
+import { formatClock, formatFull } from '@shared/format'
+import { canRebirth, dailyStatus, playtimeStatus } from '@shared/logic'
+import { questsReady } from '@shared/quests'
 
-import { useGame } from '../../store/game'
+import { leaveClimb } from '../../game/moments'
+import { actions } from '../../net/actions'
+import { guideOver, useGame } from '../../store/game'
 import Icon from '../Icon'
-import GiftTile from './GiftTile'
 import StrokeText from '../StrokeText'
-import { AlertBadge, ChunkyButton } from './parts'
-import { u } from './style'
+import useNow from '../useNow'
+import { AlertBadge } from './parts'
+import { PLATE, u } from './style'
 
-/** Each tile's face colour. */
-const TILE_GRADIENTS = {
-  pets: 'linear-gradient(180deg, #ffd99a 0%, #ffa53a 50%, #f07a12 100%)',
-  rebirth: 'linear-gradient(180deg, #b4efff 0%, #4cb8ff 50%, #2477e8 100%)',
-  items: 'linear-gradient(180deg, #ffb8c6 0%, #ff5f86 50%, #d92b5a 100%)',
-  store: 'linear-gradient(180deg, #c9ff96 0%, #6fe04a 50%, #26ad3c 100%)',
-  quest: 'linear-gradient(180deg, #e2c4ff 0%, #a46bff 50%, #6a2fd6 100%)',
-}
-
-function MenuTile({ icon, label, onClick, alert, top }) {
+/** Your Wins: trophy and number on a see-through plate. */
+function WinsBox() {
+  const wins = useGame((s) => s.profile.wins)
   return (
-    <ChunkyButton gradient={TILE_GRADIENTS[icon]} onClick={onClick} title={label} radius={20} className="flex-col" style={{ width: u(112), height: u(112) }}>
-      <Icon name={icon} size={u(84)} style={{ marginTop: u(-10) }} />
-      <span className="absolute" style={{ bottom: u(-14), fontSize: u(32) }}>
-        <StrokeText stroke={u(7)}>{label}</StrokeText>
+    <div className="flex items-center" style={{ minWidth: u(272), height: u(104), padding: `0 ${u(26)} 0 ${u(12)}`, gap: u(18), borderRadius: u(16), background: PLATE }}>
+      <Icon name="trophy" size={u(92)} />
+      {/* Remounted on every change, so each new total pops. */}
+      <span key={wins} className="pp-bump" style={{ fontSize: u(62) }}>
+        <StrokeText stroke={u(11)}>{formatFull(wins)}</StrokeText>
       </span>
-      {top && (
-        <span className="absolute" style={{ top: u(-22), fontSize: u(30) }}>
-          <StrokeText stroke={u(7)} className="italic">
-            {top}
-          </StrokeText>
-        </span>
-      )}
-      {alert && <AlertBadge size={40} style={{ top: u(-12), right: u(-14) }} />}
-    </ChunkyButton>
+    </div>
   )
 }
 
-/**
- * The menu on the left, under the stats: Rebirth (with % to next), Pets, Items, Store,
- * today's Quests (a badge while one's ready to claim) and the free Gift.
- */
-export function LeftMenu() {
-  const togglePanel = useGame((s) => s.togglePanel)
-  const rebirthPct = useGame((s) => Math.floor(rebirthProgress(s.profile) * 100))
-  const petAlert = useGame((s) => s.profile.equippedPets.length < Math.min(MAX_EQUIPPED_PETS, s.profile.pets.length))
-  const itemAlert = useGame((s) => Object.values(s.profile.items).some((n) => n > 0))
-  const questAlert = useGame((s) => questsReady(s.profile, Date.now()))
-
+function Tile({ icon, label, onClick, alert = false, children }) {
   return (
-    <div
-      className="hud-menu pointer-events-none absolute grid grid-cols-2"
-      style={{ gap: u(14), rowGap: u(30) }}
-    >
-      <MenuTile
-        icon="rebirth"
-        label="Rebirth"
-        top={`${rebirthPct}%`}
-        alert={rebirthPct >= 100}
-        onClick={() => togglePanel('rebirth')}
-      />
-      <MenuTile icon="pets" label="Pets" alert={petAlert} onClick={() => togglePanel('pets')} />
-      <MenuTile icon="items" label="Items" alert={itemAlert} onClick={() => togglePanel('items')} />
-      <MenuTile icon="store" label="Store" alert onClick={() => togglePanel('store')} />
-      <MenuTile icon="quest" label="Quests" alert={questAlert} onClick={() => togglePanel('quests')} />
-      <GiftTile />
+    <button type="button" onClick={onClick} aria-label={label} className="pp-btn pointer-events-auto relative flex flex-col items-center" style={{ width: u(120) }}>
+      <span className="relative" style={{ width: u(104), height: u(98) }}>
+        <Icon name={icon} size={u(98)} />
+        {children}
+        {alert && <AlertBadge size={34} style={{ top: u(-6), right: u(-6) }} />}
+      </span>
+      <span style={{ fontSize: u(30), lineHeight: 1.1 }}>
+        <StrokeText stroke={u(7)}>{label}</StrokeText>
+      </span>
+    </button>
+  )
+}
+
+/** Tiles whose labels count down; the only part of the menu that ticks. */
+function TimedTiles() {
+  const profile = useGame((s) => s.profile)
+  const session = useGame((s) => s.session)
+  const openPanel = useGame((s) => s.openPanel)
+  const now = useNow(1000)
+  const daily = dailyStatus(profile, now)
+  const gifts = playtimeStatus(session, now)
+  const ready = gifts.some((g) => g.state === 'ready')
+  const next = gifts.find((g) => g.state === 'locked')
+  return (
+    <>
+      <Tile icon="calendar" label={formatClock(daily.resetsIn)} alert={daily.ready} onClick={() => openPanel('daily')}>
+        <span className="pointer-events-none absolute inset-x-0 text-center" style={{ top: u(44), fontSize: u(38), color: '#22242c', lineHeight: 1 }}>
+          {new Date(now).getUTCDate()}
+        </span>
+      </Tile>
+      <Tile icon="gift" label={ready || !next ? 'FREE!' : formatClock(next.unlocksIn)} alert={ready} onClick={() => openPanel('gifts')} />
+    </>
+  )
+}
+
+function QuestTile() {
+  const quests = useGame((s) => s.profile.quests)
+  const openPanel = useGame((s) => s.openPanel)
+  if (!quests.list.length) return null
+  return <Tile icon="quest" label="Quests" alert={questsReady(quests)} onClick={() => openPanel('quests')} />
+}
+
+/** Calls a race; red while there's one to join. */
+function RaceTile() {
+  const open = useGame((s) => s.race?.phase === 'join' && !s.race.mine)
+  return <Tile icon="flag" label="Race" alert={open} onClick={actions.race} />
+}
+
+/** The left side: your Wins over the menu. Up the climb the Shop stays, and the way home. */
+export function LeftMenu() {
+  const lobby = useGame((s) => s.zone.section < 0)
+  const openPanel = useGame((s) => s.openPanel)
+  const rebirthReady = useGame((s) => canRebirth(s.profile))
+  // Nothing in the way of the guide.
+  const guided = useGame((s) => !guideOver(s))
+  return (
+    <div className={`hud-left pointer-events-none absolute flex flex-col ${lobby ? '' : guided ? 'hud-left-climb hud-left-guided' : 'hud-left-climb'}`} style={{ gap: u(22) }}>
+      <WinsBox />
+      {/* One under the other on an upright phone up the climb: beside each other they cover a stage's title. */}
+      <div className={`grid grid-cols-2 ${lobby ? '' : 'portrait:grid-cols-1 portrait:justify-items-start'}`} style={{ gap: `${u(18)} ${u(14)}`, width: u(256) }}>
+        {lobby && <Tile icon="rebirth" label="Rebirth" alert={rebirthReady} onClick={() => openPanel('rebirth')} />}
+        <Tile icon="shop" label="Shop" onClick={() => openPanel('store')} />
+        {lobby && <TimedTiles />}
+        {lobby && !guided && <QuestTile />}
+        {lobby && !guided && <RaceTile />}
+        {!lobby && !guided && <Tile icon="home" label="Lobby" onClick={leaveClimb} />}
+      </div>
     </div>
   )
 }

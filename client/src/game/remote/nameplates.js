@@ -1,5 +1,7 @@
 import { Vector3 } from 'three'
 
+import { emoteById } from '@shared/emotes'
+
 import { bubbleFor, localBubble } from '../../bloxity/chat'
 import { runtime } from '../runtime'
 
@@ -8,14 +10,16 @@ import { runtime } from '../runtime'
  * remote player) positioned from the frame loop, like the power popups.
  *
  * Each tag also carries a chat bubble line above the name, filled from Boxity chat
- * (bloxity/chat.js) while that player's latest message is fresh. Your own messages get
+ * (bloxity/chat.js) while that player's latest message is fresh, else with what their
+ * emote says. Your own messages get
  * a lone bubble over your character (`placeLocalBubble`), placed by the follow camera.
  */
 
-export const NAMEPLATE_POOL_SIZE = 8
+export const NAMEPLATE_POOL_SIZE = 9
 
-/** Your bubble floats this far above your feet (players are 1.8 tall, tags sit at 2.05). */
-const LOCAL_BUBBLE_HEIGHT = 2.2
+/** Your bubble floats this far above your feet, or your neck once that is known (the head is about 2.2 tall). */
+const LOCAL_BUBBLE_HEIGHT = 2.7
+const OVER_NECK = 1.7
 
 const pool = []
 /** Your own bubble: { el, text, shown }. */
@@ -37,6 +41,8 @@ export function registerNameplateElements(elements, localBubbleEl = null) {
       bubble: el.querySelector('[data-bubble]'),
       text: '',
       bubbleText: '',
+      opacity: '',
+      transform: '',
       shown: false,
     })
   }
@@ -58,9 +64,9 @@ function setBubble(holder, el, text) {
 /**
  * Shows slot `i` at screen (x, y) with `text`; null x hides it. `uid` is the player's
  * Boxity id (their synced `uid`, '' for guests): it picks their chat bubble, falling
- * back to matching by name.
+ * back to matching by name. `line` is what they say without one.
  */
-export function placeNameplate(i, text, x, y, alpha = 1, uid = '') {
+export function placeNameplate(i, text, x, y, alpha = 1, uid = '', line = null) {
   const slot = pool[i]
   if (!slot) return
   if (x === null) {
@@ -74,13 +80,22 @@ export function placeNameplate(i, text, x, y, alpha = 1, uid = '') {
     slot.text = text
     for (const copy of slot.copies) copy.textContent = text
   }
-  setBubble(slot, slot.bubble, bubbleFor(uid, text))
+  setBubble(slot, slot.bubble, bubbleFor(uid, text) || line)
   if (!slot.shown) {
     slot.el.style.display = 'block'
     slot.shown = true
   }
-  slot.el.style.opacity = String(alpha)
-  slot.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`
+  // Whole pixels and steps of a tenth: a tag that hasn't visibly moved costs nothing.
+  const opacity = alpha.toFixed(1)
+  if (slot.opacity !== opacity) {
+    slot.opacity = opacity
+    slot.el.style.opacity = opacity
+  }
+  const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`
+  if (slot.transform !== transform) {
+    slot.transform = transform
+    slot.el.style.transform = transform
+  }
 }
 
 export function hideNameplatesFrom(start) {
@@ -99,13 +114,16 @@ function hideLocal() {
  */
 export function placeLocalBubble(camera, width, height) {
   if (!local.el) return
-  const text = localBubble()
+  const text = localBubble() || emoteById(runtime.creature.emote)?.line
   if (!text) {
     hideLocal()
     return
   }
   const p = runtime.player.position
-  _at.set(p.x, p.y + LOCAL_BUBBLE_HEIGHT, p.z).project(camera)
+  const { head } = runtime.creature
+  if (head.visible) _at.setFromMatrixPosition(head.matrix).y += OVER_NECK + runtime.creature.hatTall
+  else _at.set(p.x, p.y + LOCAL_BUBBLE_HEIGHT, p.z)
+  _at.project(camera)
   if (_at.z > 1 || Math.abs(_at.x) > 1.2 || Math.abs(_at.y) > 1.2) {
     hideLocal()
     return

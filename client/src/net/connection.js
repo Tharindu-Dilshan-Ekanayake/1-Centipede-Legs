@@ -1,11 +1,9 @@
-import { reportedAnim } from '../bloxity/emotes'
 import { environment } from '../bloxity/env'
 import { GAME_SLUG, joinToken } from '../bloxity/identity'
 import { getSDK, safeCall, waitForSDK } from '../bloxity/sdk'
-import { LAUNCH_STAND } from '@shared/world'
+import { headingAngle } from '@shared/mover'
 
-import { meterAtZ } from '../game/roll/path'
-import { runtime } from '../game/runtime'
+import { placePlayer, runtime, setClock } from '../game/runtime'
 import { getGame } from '../store/game'
 import { setTransport } from './actions'
 import { handleServerEvent } from './events'
@@ -64,7 +62,7 @@ async function findDevServer() {
   for (const port of DEV_PORTS) candidates.push(`${window.location.protocol}//${window.location.hostname}:${port}`)
   for (const url of new Set(candidates)) {
     const health = await healthOf(url)
-    if (health?.ok && health.game === '1-arm-length') return url
+    if (health?.ok && health.game === 'centipede-legs') return url
   }
   return null
 }
@@ -118,6 +116,8 @@ async function healthOf(url) {
 }
 
 function startLocal(identity, message) {
+  // Boxity events are the server's to say: none without one.
+  handleServerEvent('knobs', {})
   const local = createLocalServer({ ...identity, onEvent: handleServerEvent })
   active = { kind: 'local', close: () => local.close() }
   setTransport(local)
@@ -217,30 +217,14 @@ function attachRoom(room, identity, Callbacks, endpoint, gen) {
   room.onMessage('*', (type, payload) => {
     switch (type) {
       case 'spawn':
-        runtime.player.position.set(payload.x, 0, payload.z)
+        setClock(payload.now)
+        placePlayer(payload.x, 0, payload.z)
         break
       case 'correct':
-        runtime.player.position.set(payload.x, payload.y, payload.z)
-        break
-      case 'stock':
-        getGame().setSphinxStock(payload.sphinx)
+        placePlayer(payload.x, payload.y, payload.z)
         break
       case 'leaderboards':
         getGame().setLeaderboards(payload)
-        break
-      case 'ghostRoll':
-        // Never your own launch (you're flying already), and only launches down your
-        // world's runway. Their avatar replays it (remote/): from the launch posts, as far
-        // back as they'd walked.
-        if (payload.sid === room.sessionId) break
-        if ((payload.world || 0) !== (getGame().profile.world || 0)) break
-        runtime.ghostRolls.set(payload.sid, {
-          ...payload,
-          fromMeter: meterAtZ(LAUNCH_STAND.z),
-          startX: LAUNCH_STAND.x,
-          pull: Math.max(0, payload.z - LAUNCH_STAND.z),
-          startedAt: performance.now(),
-        })
         break
       case 'kicked':
         leaving = true
@@ -274,20 +258,27 @@ function attachRoom(room, identity, Callbacks, endpoint, gen) {
   }
   sendLook()
 
-  // ~10 Hz position reports, skipped while standing still and doing nothing new.
-  let last = { x: NaN, y: NaN, z: NaN, a: '' }
+  // Still running on a treadmill from before (a reconnect): the server has to be told.
+  if (runtime.player.pad >= 0) room.send('run', { index: runtime.player.pad })
+
+  // ~10 Hz position reports, skipped while standing still and doing nothing new. `n` is
+  // the surface you're on, `r` your heading along it and `e` your emote.
+  const last = { x: NaN, y: NaN, z: NaN, n: -1, a: '', e: '' }
   let lastSentAt = 0
   const posId = setInterval(() => {
-    const p = runtime.player.position
-    // A Boxity emote plays as anim 'emote:<id>' (see bloxity/emotes.js).
-    const a = reportedAnim(runtime.player.anim)
-    runtime.player.anim = a
+    const { mover: m, anim: a } = runtime.player
+    const { emote: e } = runtime.creature
     const now = performance.now()
-    const moved = Math.abs(p.x - last.x) + Math.abs(p.y - last.y) + Math.abs(p.z - last.z) > 0.03
-    if (!moved && a === last.a && now - lastSentAt < 1000) return
-    last = { x: p.x, y: p.y, z: p.z, a }
+    const moved = Math.abs(m.x - last.x) + Math.abs(m.y - last.y) + Math.abs(m.z - last.z) > 0.03
+    if (!moved && a === last.a && e === last.e && m.n === last.n && now - lastSentAt < 1000) return
+    last.x = m.x
+    last.y = m.y
+    last.z = m.z
+    last.n = m.n
+    last.a = a
+    last.e = e
     lastSentAt = now
-    room.send('pos', { x: p.x, y: p.y, z: p.z, r: runtime.player.yaw, a })
+    room.send('pos', { x: m.x, y: m.y, z: m.z, n: m.n, r: headingAngle(m.n, m.hx, m.hy, m.hz), a, e })
   }, 1000 / POSITION_HZ)
 
   room.onDrop(() => getGame().setNet({ mode: 'connecting', message: 'Reconnecting…' }))
@@ -378,6 +369,8 @@ async function joinSpecificRoom(gen, identity, target, lobby, Client, Callbacks)
 export async function startConnection(identity, lobby = { mode: 'public' }) {
   const gen = ++generation
   lastIdentity = identity
+  // Any race was the old room's.
+  getGame().setRace(null)
   stopConnection()
   const target = serverTarget()
   if (!target) {

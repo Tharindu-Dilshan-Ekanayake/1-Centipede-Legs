@@ -1,18 +1,28 @@
-import { TIRES, TUTORIAL, WORLDS } from '@shared/balance'
+import { BUBBLES, PRODUCTS } from '@shared/balance'
 import { formatNumber } from '@shared/format'
+import { knobValues, setKnobs } from '@shared/knobs'
+import { legsAtLevel } from '@shared/logic'
 
 import { sfx } from '../audio/sfx'
-import { burst, queueTrainFx } from '../game/fx/fxQueue'
+import { burst, queueStepFx } from '../game/fx/fxQueue'
+import { playRaced, playWin, raceNews } from '../game/moments'
 import { runtime } from '../game/runtime'
-import { beginRoll, roll } from '../game/roll/rollControl'
 import { getGame } from '../store/game'
-import { fadeThrough } from '../ui/fade'
-import { refreshRemoteWorlds } from './remotePlayers'
 
-/** A point above wherever you're watching: you in the lobby, or your rolling tire. */
+/** A point above you. */
 const atPlayer = (dy = 1.2) => {
-  const p = roll.active ? roll.position : runtime.player.position
+  const p = runtime.player.position
   return { x: p.x, y: p.y + dy, z: p.z }
+}
+
+function leveledUp(from, to) {
+  const game = getGame()
+  sfx.levelUp()
+  game.showLevelUp(from, to)
+  const legs = legsAtLevel(game.profile, to) - legsAtLevel(game.profile, from)
+  // (A win's own lettering is up already when it was the win that did it.)
+  if (legs > 0 && !game.win) queueStepFx({ text: `+${legs} LEGS!`, big: true })
+  burst({ ...atPlayer(1.6), count: 20, palette: 'power', speed: 6 })
 }
 
 /**
@@ -22,112 +32,94 @@ const atPlayer = (dy = 1.2) => {
 export function handleServerEvent(type, payload) {
   const game = getGame()
   switch (type) {
-    case 'profile': {
-      const before = game.profile
+    case 'profile':
       game.setProfile(payload.profile, payload.session)
-      if ((payload.profile.world || 0) !== (before.world || 0)) refreshRemoteWorlds()
-      // Celebrate the big moments, whatever caused them.
-      if (game.profileLoaded && payload.profile.rebirths > before.rebirths) {
-        sfx.rebirth()
-        burst({ ...atPlayer(), count: 60, speed: 9 })
-      } else if (game.profileLoaded && payload.profile.ownedTires.length > before.ownedTires.length) {
-        // A new ball: a shower of confetti and its name up in lights.
-        sfx.buy()
-        sfx.wins()
-        burst({ ...atPlayer(2.5), count: 60, palette: 'confetti', speed: 9 })
-        const tire = TIRES.find((t) => t.id === payload.profile.equippedTire)
-        // The first ball bought ends the tutorial: say so too.
-        const done = before.tutorialStep < TUTORIAL.length && payload.profile.tutorialStep >= TUTORIAL.length
-        if (tire) game.showToast(`NEW ARMS: ${tire.name}!${done ? ' Tutorial complete - have fun!' : ''}`)
-      }
+      break
+
+    case 'knobs':
+      // What a Boxity event changes: rules here, looks in game/EventLook.jsx.
+      setKnobs(payload.knobs)
+      game.setKnobs(knobValues())
+      break
+
+    case 'step': {
+      const { gain, xp, level, from, bubble } = payload
+      game.patchProfile({ xp, level })
+      queueStepFx({ text: `+${formatNumber(gain)}`, bubble })
+      sfx.gain(true)
+      if (level > from) leveledUp(from, level)
       break
     }
 
-    case 'train':
-      game.patchProfile({
-        health: payload.health,
-        level: payload.level,
-        // Gains from rolling and walking aren't pad training.
-        ...(payload.source === 'pad' ? { lastPad: payload.pad } : {}),
-      })
-      queueTrainFx(payload)
-      if (payload.leveledUp) {
-        sfx.levelUp()
-        burst({ ...atPlayer(1.8), count: 24, palette: 'power', speed: 6 })
-      }
+    case 'levels':
+      leveledUp(payload.from, payload.to)
       break
 
-    case 'roll': {
-      // (How well you let go shows as you shoot past the posts: rollControl.)
-      beginRoll(payload)
+    case 'win':
+      playWin(payload)
+      break
+
+    case 'bubble':
+      game.setBubble(payload)
+      sfx.reveal()
+      break
+
+    case 'popped': {
+      const kind = BUBBLES.find((b) => b.id === payload.kind)
+      game.setBoost({ kind: payload.kind, until: Date.now() + kind.seconds * 1000 })
+      sfx.coins(4)
       break
     }
 
-    case 'quest':
-      // One of today's quests finished: a chime and a nudge to claim it.
-      sfx.levelUp()
-      game.showToast(`QUEST COMPLETE: ${payload.text}! Claim it in Quests`)
+    case 'missed':
+      game.setMissed(payload.total)
       break
 
-    case 'streak':
-      // Played past midnight: the streak's next day starts now.
-      sfx.wins()
-      game.showToast(`DAY ${payload.days} STREAK! x${payload.multiplier.toFixed(1)} Wins on every launch`)
-      break
-
-    case 'pack':
+    case 'unlocked':
       sfx.buy()
-      burst({ ...atPlayer(2), count: 30, palette: 'power', speed: 7 })
+      game.setUnlocked({ id: payload.id })
+      burst({ ...atPlayer(2), count: 40, palette: 'confetti', speed: 8 })
       break
 
-    case 'hatch':
-      game.setHatch({ eggId: payload.eggId, pets: payload.pets, id: Date.now() })
-      if (payload.eggId) {
-        setTimeout(sfx.crack, 1100)
-        setTimeout(sfx.reveal, 1250)
-      } else {
-        sfx.reveal()
-      }
-      break
-
-    case 'offline':
-      game.openPanel('offline', payload)
-      break
-
-    case 'badge':
-      // (After the moment it was earned in - usually a launch - so that frame stays light.)
-      setTimeout(() => sfx.wins(), 1200)
-      break
-
-    case 'star': {
-      // Palm Beach's Secret Star, found: a shower of gold and the news.
-      sfx.wins()
-      sfx.levelUp()
-      burst({ ...atPlayer(2), count: 70, palette: 'gold', speed: 10 })
-      game.showToast('SECRET STAR FOUND! x2 POWER FOREVER!')
-      break
-    }
-
-    case 'world': {
-      // Through the portal: a flash of white while the new world's sky and track go
-      // in (GameScene follows profile.world), and a fanfare.
-      fadeThrough(() => {})
+    case 'rebirth':
       sfx.rebirth()
+      game.closePanel()
+      game.setReborn(payload)
       burst({ ...atPlayer(2), count: 60, palette: 'confetti', speed: 9 })
-      const world = WORLDS[payload.world]
-      game.showToast(
-        payload.world === 1
-          ? `WELCOME TO ${world.name.toUpperCase()}! x${world.wins} Wins on every launch!${payload.first ? ' A Secret Star is hidden here...' : ''}`
-          : `Back in ${world.name}!`,
-      )
       break
-    }
 
     case 'reward':
-      // A rewarded ad or a Gems purchase landed.
+      // A daily, a playtime gift, a rewarded ad or something bought landed.
       sfx.buy()
       burst({ ...atPlayer(2), count: 40, palette: 'gold', speed: 8 })
-      game.showToast(`${payload.label}${payload.wins ? ` +${formatNumber(payload.wins)} Wins` : ''}!`)
+      game.showToast(`${payload.label}!`)
+      break
+
+    case 'race':
+      raceNews(payload)
+      break
+
+    case 'raced':
+      playRaced(payload)
+      break
+
+    case 'away':
+      game.setAway(payload)
+      break
+
+    case 'quests':
+      game.patchProfile({ quests: payload.quests })
+      if (payload.finished) {
+        sfx.reveal()
+        game.showToast('Quest done! Collect your Wins!')
+      }
+      break
+
+    case 'refused':
+      sfx.error()
+      if (payload.reason === 'wins') game.showToast(`You need ${formatNumber(payload.need)} more Wins!`)
+      else if (payload.reason === 'double') game.showToast(`Get ${PRODUCTS.wins_x2.name} in the Shop to use this pad!`)
+      else if (payload.reason === 'race') game.showToast(payload.resting ? `Next race in ${Math.ceil(payload.wait / 1000)} seconds!` : 'A race is on! Join the next one!')
       break
 
     default:

@@ -2,7 +2,6 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { SPHINX_STOCK_DEFAULT } from '../../shared/balance.js'
 import { normalizeProfile } from '../../shared/logic.js'
 
 /**
@@ -20,25 +19,19 @@ import { normalizeProfile } from '../../shared/logic.js'
  * is moved to another pod, the session they left can never write stale progress over
  * the one they're playing in now.
  *
- * Two Boxity records live here too:
- *
- * - A guest save copied into an account (`carriedTo`) is marked so it is copied once
- *   only, and drops off the in-game boards (the account has it now).
- * - Gems purchases (`gem_grants`), recorded by Boxity's webhook on whichever pod it
- *   reached and applied by the pod the buyer plays on. A grant is claimed atomically
- *   before it is applied, so it lands exactly once however many pods look at it.
+ * A guest save copied into an account (`carriedTo`) is marked so it is copied once only,
+ * and drops off the in-game boards (the account has it now).
  */
 
-const DB_PATH = process.env.DB_PATH || fileURLToPath(new URL('../data/tire.db', import.meta.url))
+const DB_PATH = process.env.DB_PATH || fileURLToPath(new URL('../data/centipede.db', import.meta.url))
 
-const BOARDS = { rebirths: 'rebirths', wins: 'totalWins', distance: 'bestDistance', playtime: 'playtime' }
+const BOARDS = { rebirths: 'rebirths', wins: 'totalWins', playtime: 'playtime' }
 
 const leaderboardFields = (profile) => ({
   name: profile.name,
   rebirths: profile.rebirths,
   totalWins: profile.stats.totalWins,
   playtime: profile.stats.playtime,
-  bestDistance: profile.stats.bestDistance,
   updatedAt: profile.lastSeen,
 })
 
@@ -61,14 +54,10 @@ async function openMongo(uri) {
   await client.connect()
   // The database named in the URI: the one Legion scoped to this game.
   const db = client.db()
-  const profiles = db.collection('profiles')
-  const kv = db.collection('kv')
-  const gems = db.collection('gem_grants')
-  await Promise.all([
-    ...Object.values(BOARDS).map((field) => profiles.createIndex({ [field]: -1 })),
-    gems.createIndex({ userId: 1, applied: 1 }),
-    kv.updateOne({ _id: 'sphinxStock' }, { $setOnInsert: { value: SPHINX_STOCK_DEFAULT } }, { upsert: true }),
-  ])
+  // Not 'profiles': that holds the saves of the arm game this one replaced, whose Wins
+  // would fill the boards.
+  const profiles = db.collection('climbers')
+  await Promise.all(Object.values(BOARDS).map((field) => profiles.createIndex({ [field]: -1 })))
 
   return {
     async load(id, owner) {
@@ -122,38 +111,6 @@ async function openMongo(uri) {
         throw err
       }
     },
-    async recordGem(grant) {
-      const { transactionId, ...fields } = grant
-      const res = await gems.updateOne(
-        { _id: transactionId },
-        { $setOnInsert: { ...fields, applied: false, receivedAt: Date.now() } },
-        { upsert: true },
-      )
-      return res.upsertedCount > 0
-    },
-    async pendingGems(userIds) {
-      if (!userIds.length) return []
-      const docs = await gems.find({ userId: { $in: userIds }, applied: false }, { projection: { userId: 1, sku: 1 } }).toArray()
-      return docs.map((d) => ({ transactionId: d._id, userId: d.userId, sku: d.sku }))
-    },
-    async claimGem(transactionId, by) {
-      const doc = await gems.findOneAndUpdate(
-        { _id: transactionId, applied: false },
-        { $set: { applied: true, appliedAt: Date.now(), appliedBy: by } },
-      )
-      return Boolean(doc)
-    },
-    async releaseGem(transactionId, by) {
-      await gems.updateOne({ _id: transactionId, appliedBy: by }, { $set: { applied: false }, $unset: { appliedAt: '', appliedBy: '' } })
-    },
-    async stock() {
-      const doc = await kv.findOne({ _id: 'sphinxStock' })
-      return doc ? doc.value : SPHINX_STOCK_DEFAULT
-    },
-    async take() {
-      const doc = await kv.findOneAndUpdate({ _id: 'sphinxStock', value: { $gt: 0 } }, { $inc: { value: -1 } }, { returnDocument: 'after' })
-      return doc ? doc.value : null
-    },
     close: () => client.close(),
   }
 }
@@ -171,35 +128,17 @@ async function openSqlite(path) {
       rebirths INTEGER NOT NULL DEFAULT 0,
       total_wins REAL NOT NULL DEFAULT 0,
       playtime REAL NOT NULL DEFAULT 0,
-      best_distance REAL NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS profiles_rebirths ON profiles (rebirths DESC);
     CREATE INDEX IF NOT EXISTS profiles_wins ON profiles (total_wins DESC);
     CREATE INDEX IF NOT EXISTS profiles_playtime ON profiles (playtime DESC);
-    CREATE INDEX IF NOT EXISTS profiles_distance ON profiles (best_distance DESC);
-    CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS gem_grants (
-      txn TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      sku TEXT NOT NULL,
-      data TEXT NOT NULL,
-      received_at INTEGER NOT NULL,
-      applied INTEGER NOT NULL DEFAULT 0,
-      applied_at INTEGER,
-      applied_by TEXT
-    );
-    CREATE INDEX IF NOT EXISTS gem_grants_user ON gem_grants (user_id, applied);
   `)
   // Files from before guest carry-over lack the column.
   if (!db.prepare('PRAGMA table_info(profiles)').all().some((c) => c.name === 'carried_to')) {
     db.exec('ALTER TABLE profiles ADD COLUMN carried_to TEXT')
   }
-  const columns = { rebirths: 'rebirths', wins: 'total_wins', distance: 'best_distance', playtime: 'playtime' }
-  const readStock = () => {
-    const row = db.prepare("SELECT value FROM kv WHERE key = 'sphinxStock'").get()
-    return row ? Number(row.value) : SPHINX_STOCK_DEFAULT
-  }
+  const columns = { rebirths: 'rebirths', wins: 'total_wins', playtime: 'playtime' }
 
   // One process owns this file, so `owner` has nothing to guard against here.
   return {
@@ -209,13 +148,13 @@ async function openSqlite(path) {
     async save(profile) {
       const f = leaderboardFields(profile)
       db.prepare(
-        `INSERT INTO profiles (id, name, data, rebirths, total_wins, playtime, best_distance, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO profiles (id, name, data, rebirths, total_wins, playtime, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name, data = excluded.data, rebirths = excluded.rebirths,
            total_wins = excluded.total_wins, playtime = excluded.playtime,
-           best_distance = excluded.best_distance, updated_at = excluded.updated_at`,
-      ).run(profile.id, f.name, JSON.stringify(profile), f.rebirths, f.totalWins, f.playtime, f.bestDistance, f.updatedAt)
+           updated_at = excluded.updated_at`,
+      ).run(profile.id, f.name, JSON.stringify(profile), f.rebirths, f.totalWins, f.playtime, f.updatedAt)
       return true
     },
     async top(limit) {
@@ -237,60 +176,20 @@ async function openSqlite(path) {
       // Synchronous, so nothing can come between the checks above and these two writes.
       db.prepare('UPDATE profiles SET carried_to = ? WHERE id = ?').run(accountId, guestId)
       db.prepare(
-        `INSERT INTO profiles (id, name, data, rebirths, total_wins, playtime, best_distance, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(accountId, f.name, JSON.stringify(profile), f.rebirths, f.totalWins, f.playtime, f.bestDistance, f.updatedAt)
+        `INSERT INTO profiles (id, name, data, rebirths, total_wins, playtime, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(accountId, f.name, JSON.stringify(profile), f.rebirths, f.totalWins, f.playtime, f.updatedAt)
       return true
-    },
-    async recordGem(grant) {
-      const { transactionId, userId, sku, ...rest } = grant
-      const res = db
-        .prepare('INSERT INTO gem_grants (txn, user_id, sku, data, received_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(txn) DO NOTHING')
-        .run(transactionId, userId, sku, JSON.stringify(rest), Date.now())
-      return res.changes > 0
-    },
-    async pendingGems(userIds) {
-      if (!userIds.length) return []
-      return db
-        .prepare(`SELECT txn, user_id, sku FROM gem_grants WHERE applied = 0 AND user_id IN (${userIds.map(() => '?').join(',')})`)
-        .all(...userIds)
-        .map((r) => ({ transactionId: r.txn, userId: r.user_id, sku: r.sku }))
-    },
-    async claimGem(transactionId, by) {
-      const res = db
-        .prepare('UPDATE gem_grants SET applied = 1, applied_at = ?, applied_by = ? WHERE txn = ? AND applied = 0')
-        .run(Date.now(), by, transactionId)
-      return res.changes > 0
-    },
-    async releaseGem(transactionId, by) {
-      db.prepare('UPDATE gem_grants SET applied = 0, applied_at = NULL, applied_by = NULL WHERE txn = ? AND applied_by = ?').run(
-        transactionId,
-        by,
-      )
-    },
-    async stock() {
-      return readStock()
-    },
-    async take() {
-      const stock = readStock()
-      if (stock <= 0) return null
-      db.prepare("INSERT INTO kv (key, value) VALUES ('sphinxStock', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-        String(stock - 1),
-      )
-      return stock - 1
     },
     close: async () => db.close(),
   }
 }
 
 let store = null
-/** Sphinx stock as last known here; kept current from the database. */
-let stock = SPHINX_STOCK_DEFAULT
 
 /** Opens the database: MongoDB if MONGODB_URI is set, else the local SQLite file. */
 export async function openStorage({ mongoUri = process.env.MONGODB_URI, path = DB_PATH } = {}) {
   store = mongoUri ? await openMongo(mongoUri) : await openSqlite(path)
-  stock = await store.stock()
   console.log(`[db] using ${mongoUri ? 'MongoDB' : `SQLite at ${path}`}`)
 }
 
@@ -351,49 +250,5 @@ export async function carryOverGuest(accountId, guestIds, name) {
   return null
 }
 
-/**
- * Records a Gems purchase Boxity confirmed: `{ transactionId, userId, sku, ... }`.
- * Idempotent by transactionId (Boxity may deliver a webhook twice). Resolves true for
- * a new grant, false for one already recorded.
- */
-export const recordGemGrant = (grant) => store.recordGem(grant)
-
-/** Unapplied grants for any of `userIds`: `[{ transactionId, userId, sku }]`. */
-export const pendingGemGrants = (userIds) => store.pendingGems(userIds)
-
-/**
- * Claims grant `transactionId` for pod `by`. Resolves true for exactly one caller,
- * ever; only that caller may apply it.
- */
-export const claimGemGrant = (transactionId, by) => store.claimGem(transactionId, by)
-
-/** Gives back a claim whose player left before the grant could be applied. */
-export const releaseGemGrant = (transactionId, by) => store.releaseGem(transactionId, by)
-
 /** Top `limit` players per board: `{ rebirths: [{ name, value }], ... }`. */
 export const topPlayers = (limit = 10) => store.top(limit)
-
-export const getSphinxStock = () => stock
-
-/**
- * Takes one Sphinx. Synchronous for the purchase rules: decided on the stock known
- * here, then made permanent in the database, which has the final say (another pod may
- * have sold the last one a moment ago). Returns false when sold out.
- */
-export function takeSphinx() {
-  if (stock <= 0) return false
-  stock -= 1
-  store
-    .take()
-    .then((left) => {
-      stock = left ?? 0
-    })
-    .catch((err) => console.error('[db] sphinx stock update failed', err))
-  return true
-}
-
-/** Re-reads the stock, so sales on other pods show up here. */
-export async function refreshStock() {
-  stock = await store.stock()
-  return stock
-}

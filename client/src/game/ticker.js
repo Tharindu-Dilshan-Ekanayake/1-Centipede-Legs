@@ -1,105 +1,74 @@
-import { isPadUnlocked } from '@shared/logic'
-import { eggStandNear, FREE_REWARD, inRollZone, nearLaunchPosts, PAD_COUNT, padAt, padRect, portalAt, SPHINX_STAND, standAt, STAR } from '@shared/world'
+import { climbSpeedOf, gripOf, isTreadmillOpen, walkSpeedOf } from '@shared/logic'
+import { progressAt } from '@shared/race'
+import { inLobby, sectionAt, standAt, TREADMILL_COUNT, treadmillAt } from '@shared/world'
 
-import { sfx } from '../audio/sfx'
-import { actions } from '../net/actions'
+import { remotePlayers } from '../net/remotePlayers'
 import { getGame, useGame } from '../store/game'
-import { padLabelSpec } from './labels/lobbyLabels'
-import { updateWorldLabel } from './labels/registry'
 import { runtime } from './runtime'
 
 const TICK_MS = 100
 
-function sameZone(a, b) {
-  return (
-    a.pad === b.pad &&
-    a.padNear === b.padNear &&
-    a.sphinx === b.sphinx &&
-    a.rollZone === b.rollZone &&
-    a.atPosts === b.atPosts &&
-    a.stand === b.stand &&
-    a.egg === b.egg &&
-    a.portal === b.portal &&
-    a.freeReward === b.freeReward
-  )
+/** What the profile lets you do, worked out once per change rather than every frame. */
+function syncProfile(profile) {
+  const { can } = runtime.player
+  // In a race everyone is alike.
+  const { race } = getGame()
+  const even = race?.running ? race.can : null
+  can.walk = even?.walk ?? walkSpeedOf(profile)
+  can.climb = even?.climb ?? climbSpeedOf(profile)
+  can.grip = even?.grip ?? gripOf(profile)
+  const open = Array.from({ length: TREADMILL_COUNT }, (_, i) => isTreadmillOpen(profile, i))
+  if (open.some((o, i) => o !== getGame().openPads[i])) getGame().setOpenPads(open)
 }
 
-/** Locked pads become solid walls for the controller; their signs say what's open. */
-function syncPads(profile) {
-  const walls = []
-  for (let i = 0; i < PAD_COUNT; i += 1) {
-    const unlocked = isPadUnlocked(profile, i)
-    if (!unlocked) walls.push(padRect(i))
-    updateWorldLabel(`pad-${i}`, padLabelSpec(i, unlocked, profile.world || 0))
+/** You against the others, by how far up everyone is. */
+function placeIn({ racers, me }) {
+  const { y, z } = runtime.player.position
+  const mine = progressAt(y, z)
+  let place = 1
+  for (const { id, time, out } of racers) {
+    if (id === me || out) continue
+    const other = remotePlayers.get(id)?.position
+    if (time || (other && !inLobby(other.z) && progressAt(other.y, other.z) > mine)) place += 1
   }
-  runtime.dynamicColliders = walls
+  return place
 }
-
-/** What syncPads depends on, so it only runs when that changes. */
-const padKey = (profile) => `${profile.rebirths}:${profile.world || 0}:${profile.passes.padVeryOp ? 1 : 0}${profile.passes.padBest ? 1 : 0}`
 
 /**
- * The 10 Hz bridge between the frame-rate world and the UI: works out which zone the
- * player stands in, tells the authority about pad changes, and
- * keeps locked-pad walls in step with the profile. This - not the render loop - is
- * what writes zone state into the store, and only when something actually changed.
+ * The 10 Hz bridge between the frame-rate world and the UI: which stand, treadmill and
+ * stage you're at, and how much Grip is left. This - not the render loop - is what
+ * writes them into the store, and only when something actually changed.
  *
  * @returns {() => void} stop
  */
 export function startGameTicker() {
-  let lastPad = -1
-  let lastKey = padKey(getGame().profile)
-
-  syncPads(getGame().profile)
+  syncProfile(getGame().profile)
   const unsubscribe = useGame.subscribe((state, prev) => {
-    if (state.profile === prev.profile) return
-    const key = padKey(state.profile)
-    if (key === lastKey) return
-    lastKey = key
-    syncPads(state.profile)
+    if (state.profile !== prev.profile || state.race !== prev.race || state.knobs !== prev.knobs) syncProfile(state.profile)
   })
 
-  let starAskedAt = -Infinity
   const tick = () => {
     const game = getGame()
-    const p = runtime.player.position
-    const egg = eggStandNear(p.x, p.z)
-    const zone = {
-      pad: padAt(p.x, p.z, -0.2),
-      // Standing at a pad's edge (a locked one's wall stops you there).
-      padNear: padAt(p.x, p.z, 1.8),
-      sphinx: Math.hypot(p.x - SPHINX_STAND.x, p.z - SPHINX_STAND.z) < 5.5,
-      rollZone: inRollZone(p.x, p.z),
-      // Close enough to the launch posts to grab them.
-      atPosts: nearLaunchPosts(p.x, p.z),
-      stand: standAt(p.x, p.z),
-      egg: egg ? egg.eggId : null,
-      portal: portalAt(p.x, p.z)?.id ?? null,
-      freeReward: Math.hypot(p.x - FREE_REWARD.x, p.z - FREE_REWARD.z) < FREE_REWARD.radius,
+    const { player } = runtime
+    const { x, z } = player.position
+    const lobby = inLobby(z)
+    const { zone } = game
+    const section = lobby ? -1 : sectionAt(z)
+    const stand = lobby ? standAt(x, z) : -1
+    const near = lobby && player.pad < 0 ? treadmillAt(x, z, 1) : -1
+    if (zone.section !== section || zone.stand !== stand || zone.pad !== player.pad || zone.padNear !== near) {
+      game.setZone({ section, stand, pad: player.pad, padNear: near })
     }
-    // Palm Beach's Secret Star: walking into it picks it up (asked at most once a second).
-    const { profile } = game
-    if (profile.world === 1 && !profile.secretStars?.world2 && Math.hypot(p.x - STAR.x, p.z - STAR.z) < STAR.radius) {
-      const now = performance.now()
-      if (now - starAskedAt > 1000) {
-        starAskedAt = now
-        actions.findStar()
-      }
+
+    if (game.race?.running) {
+      const place = placeIn(game.race)
+      if (place !== game.racePlace) game.setRacePlace(place)
     }
-    if (!sameZone(zone, game.zone)) {
-      if (zone.portal && zone.portal !== game.zone.portal) actions.portal()
-      game.setZone(zone)
-    }
-    if (zone.pad !== lastPad) {
-      if (zone.pad >= 0 && isPadUnlocked(game.profile, zone.pad)) {
-        actions.enterPad(zone.pad)
-        sfx.treadmillEnter()
-      } else {
-        sfx.treadmillStop()
-        if (lastPad >= 0) actions.leavePad()
-      }
-      lastPad = zone.pad
-    }
+
+    // The Grip bar: while you climb, and until it's full again.
+    const { mover, can } = player
+    const grip = mover.mode === 'climb' || (mover.grip < can.grip - 0.5 && !lobby) ? Math.max(0, Math.round(mover.grip)) : -1
+    if (grip !== game.grip) game.setGrip(grip)
   }
 
   const id = setInterval(tick, TICK_MS)
